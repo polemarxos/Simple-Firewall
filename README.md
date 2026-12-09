@@ -60,7 +60,7 @@ Simple Firewall does **not** filter packets itself. It creates, edits and remove
 **Option 3 - build from source.**
 
 ```bat
-git clone https://github.com/<your-name>/<your-repo>.git
+git clone https://github.com/polemarxos/Simple-Firewall.git
 cd <your-repo>
 build-installer.bat
 ```
