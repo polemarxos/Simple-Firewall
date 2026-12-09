@@ -1,0 +1,601 @@
+Option Strict Off
+
+Imports System.Collections.Generic
+Imports System.Globalization
+Imports System.IO
+Imports System.Linq
+Imports System.Text.Json
+
+Namespace SimpleFirewall
+
+    Public Enum RuleDuration
+        Always = 0
+        Minutes15 = 1
+        Hour1 = 2
+        Hours24 = 3
+        UntilExit = 4
+    End Enum
+
+    Public Module DurationHelper
+        Public ReadOnly Labels As String() = New String() {
+            "Always", "For 15 minutes", "For 1 hour", "For 24 hours", "Until Simple Firewall closes"}
+
+        Public Sub Resolve(d As RuleDuration, ByRef expiresAt As DateTime?, ByRef sessionOnly As Boolean)
+            expiresAt = Nothing
+            sessionOnly = False
+            Select Case d
+                Case RuleDuration.Minutes15 : expiresAt = DateTime.Now.AddMinutes(15)
+                Case RuleDuration.Hour1 : expiresAt = DateTime.Now.AddHours(1)
+                Case RuleDuration.Hours24 : expiresAt = DateTime.Now.AddHours(24)
+                Case RuleDuration.UntilExit : sessionOnly = True
+            End Select
+        End Sub
+    End Module
+
+    Public Class RuleInfo
+        Public Property Name As String
+        Public Property Program As String = ""
+        Public Property ServiceName As String = ""
+        Public Property PackageFamily As String = ""
+        Public Property Direction As String   ' Inbound / Outbound
+        Public Property Action As String      ' Allow / Block
+        Public Property Enabled As Boolean
+        Public Property IsOurs As Boolean     ' created by this app
+        Public Property ExpiresAt As DateTime? = Nothing
+        Public Property SessionOnly As Boolean
+
+        Public ReadOnly Property DisplayName As String
+            Get
+                If PackageFamily <> "" Then Return "Store app: " & PackageFamily.Split("_"c)(0)
+                If ServiceName <> "" Then Return "Service: " & ServiceName
+                If Program <> "" Then Return Path.GetFileName(Program)
+                Return Name
+            End Get
+        End Property
+
+        Public ReadOnly Property PathText As String
+            Get
+                If Program <> "" Then Return Program
+                If ServiceName <> "" Then Return "Windows service"
+                If PackageFamily <> "" Then Return PackageFamily
+                Return ""
+            End Get
+        End Property
+
+        ''' <summary>Same key the connection monitor uses, so popups know which apps already have rules.</summary>
+        Public ReadOnly Property KnownKey As String
+            Get
+                Dim inbound As Boolean = (Direction = "Inbound")
+                If PackageFamily <> "" Then Return ConnectionMonitor.MakePackageKey(PackageFamily, inbound)
+                If ServiceName <> "" Then Return ConnectionMonitor.MakeServiceKey(ServiceName, inbound)
+                If Program <> "" Then Return ConnectionMonitor.MakeKey(Program, inbound)
+                Return ""
+            End Get
+        End Property
+
+        ''' <summary>
+        ''' Stable id used to keep the selection after a rule is edited. It must NOT contain the action
+        ''' (Allow/Block), otherwise the selection is lost when the action is switched.
+        ''' </summary>
+        Public ReadOnly Property Id As String
+            Get
+                If IsOurs AndAlso KnownKey <> "" Then Return "ours|" & KnownKey
+                Return "sys|" & Name & "|" & Program & "|" & Direction
+            End Get
+        End Property
+
+        Public ReadOnly Property ExpiresText As String
+            Get
+                If SessionOnly Then Return "Until exit"
+                If ExpiresAt.HasValue Then
+                    Dim left As TimeSpan = ExpiresAt.Value - DateTime.Now
+                    If left.TotalSeconds <= 0 Then Return "expired"
+                    If left.TotalDays >= 1 Then Return CInt(Math.Floor(left.TotalDays)) & "d " & left.Hours & "h left"
+                    If left.TotalHours >= 1 Then Return CInt(Math.Floor(left.TotalHours)) & "h " & left.Minutes & "m left"
+                    Return Math.Max(1, left.Minutes) & "m left"
+                End If
+                Return "-"
+            End Get
+        End Property
+    End Class
+
+    ' ---------- import / export ----------
+    Public Class RuleExportItem
+        Public Property Program As String = ""
+        Public Property ServiceName As String = ""
+        Public Property PackageFamily As String = ""
+        Public Property Direction As String = "Outbound"
+        Public Property Action As String = "Block"
+        Public Property Enabled As Boolean = True
+    End Class
+
+    Public Class RuleExportFile
+        Public Property Version As Integer = 1
+        Public Property Rules As List(Of RuleExportItem) = New List(Of RuleExportItem)
+    End Class
+
+    Public Class ImportResult
+        Public Added As Integer
+        Public SkippedMissing As Integer
+        Public Failed As Integer
+    End Class
+
+    ''' <summary>
+    ''' Thin wrapper around the Windows Firewall with Advanced Security COM API (HNetCfg.FwPolicy2).
+    ''' Uses late binding, so no COM reference is needed.
+    ''' Not thread-safe: use one instance per thread (the UI thread uses one, the guard service creates its own).
+    ''' </summary>
+    Public Class FirewallManager
+
+        Public Const GroupName As String = "SimpleFirewall (VB)"
+        Public Const LockdownGroup As String = "SimpleFirewall Lockdown"
+        Private Const LockOutName As String = "VBFW Lockdown (Outbound)"
+        Private Const LockInName As String = "VBFW Lockdown (Inbound)"
+
+        Private Const DIR_IN As Integer = 1
+        Private Const DIR_OUT As Integer = 2
+        Private Const ACT_BLOCK As Integer = 0
+        Private Const ACT_ALLOW As Integer = 1
+        Private Const PROFILES_ALL As Integer = &H7FFFFFFF
+        Private Const PROTO_ANY As Integer = 256
+
+        ' ---------- one policy object per manager (creating it is slow) ----------
+        Private _policy As Object
+
+        Private Function Policy() As Object
+            If _policy Is Nothing Then
+                _policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2"))
+            End If
+            Return _policy
+        End Function
+
+        Private Sub ResetPolicy()
+            _policy = Nothing
+        End Sub
+
+        ' ---------- rule list cache (enumerating hundreds of rules through COM is slow) ----------
+        Private _cacheOurs As List(Of RuleInfo)
+        Private _countOurs As Integer = -1
+        Private _cacheAll As List(Of RuleInfo)
+        Private _countAll As Integer = -1
+
+        ''' <summary>Forget the cached rule lists (called after every change we make; call it for "Refresh").</summary>
+        Public Sub InvalidateCache()
+            _cacheOurs = Nothing
+            _cacheAll = Nothing
+        End Sub
+
+        ' =====================================================================
+        '  Firewall state / default outbound policy
+        ' =====================================================================
+
+        Public Function IsFirewallEnabled() As Boolean
+            Dim p = Policy()
+            ' 1 = Domain, 2 = Private, 4 = Public
+            Return CBool(p.FirewallEnabled(1)) AndAlso CBool(p.FirewallEnabled(2)) AndAlso CBool(p.FirewallEnabled(4))
+        End Function
+
+        Public Sub SetFirewallEnabled(enabled As Boolean)
+            Dim p = Policy()
+            p.FirewallEnabled(1) = enabled
+            p.FirewallEnabled(2) = enabled
+            p.FirewallEnabled(4) = enabled
+        End Sub
+
+        ''' <summary>Default outbound action for Domain, Private, Public (0 = block, 1 = allow).</summary>
+        Public Function GetDefaultOutbound() As Integer()
+            Dim p = Policy()
+            Return New Integer() {CInt(p.DefaultOutboundAction(1)), CInt(p.DefaultOutboundAction(2)), CInt(p.DefaultOutboundAction(4))}
+        End Function
+
+        Public Sub RestoreDefaultOutbound(values As Integer())
+            If values Is Nothing OrElse values.Length < 3 Then
+                SetDefaultOutboundBlocked(False)
+                Return
+            End If
+            Dim p = Policy()
+            p.DefaultOutboundAction(1) = values(0)
+            p.DefaultOutboundAction(2) = values(1)
+            p.DefaultOutboundAction(4) = values(2)
+        End Sub
+
+        Public Sub SetDefaultOutboundBlocked(blocked As Boolean)
+            Dim v As Integer = If(blocked, ACT_BLOCK, ACT_ALLOW)
+            Dim p = Policy()
+            p.DefaultOutboundAction(1) = v
+            p.DefaultOutboundAction(2) = v
+            p.DefaultOutboundAction(4) = v
+        End Sub
+
+        ' =====================================================================
+        '  Lockdown (block everything while the app is not running)
+        ' =====================================================================
+
+        ' armed = True : block-all rules exist and are enabled
+        ' armed = False: block-all rules (if any) are disabled
+        Public Sub SetLockdown(armed As Boolean)
+            Dim p = Policy()
+            Dim foundOut As Boolean = False
+            Dim foundIn As Boolean = False
+
+            For Each r In p.Rules
+                Try
+                    If CStr(r.Grouping) = LockdownGroup Then
+                        If CBool(r.Enabled) <> armed Then r.Enabled = armed
+                        If CStr(r.Name) = LockOutName Then foundOut = True
+                        If CStr(r.Name) = LockInName Then foundIn = True
+                    End If
+                Catch
+                End Try
+            Next
+
+            If armed Then
+                If Not foundOut Then AddBlockAllRule(p, LockOutName, DIR_OUT)
+                If Not foundIn Then AddBlockAllRule(p, LockInName, DIR_IN)
+            End If
+            InvalidateCache()
+        End Sub
+
+        Public Sub RemoveLockdownRules()
+            RemoveRule(LockOutName)
+            RemoveRule(LockInName)
+        End Sub
+
+        Private Sub AddBlockAllRule(p As Object, ruleName As String, direction As Integer)
+            Dim rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule"))
+            rule.Name = ruleName
+            rule.Description = "Blocks all traffic while Simple Firewall is not running"
+            rule.Grouping = LockdownGroup
+            rule.Direction = direction
+            rule.Action = ACT_BLOCK
+            rule.Protocol = PROTO_ANY
+            rule.Profiles = PROFILES_ALL
+            rule.Enabled = True
+            p.Rules.Add(rule)
+        End Sub
+
+        ' =====================================================================
+        '  Reading rules
+        ' =====================================================================
+
+        ''' <summary>
+        ''' Our rules (or, with includeSystemRules, every app/service rule). Cached: the cache is dropped after
+        ''' our own changes, and re-read when the total number of rules in Windows changes.
+        ''' </summary>
+        Public Function GetRules(includeSystemRules As Boolean, Optional force As Boolean = False) As List(Of RuleInfo)
+            Dim cached As List(Of RuleInfo) = If(includeSystemRules, _cacheAll, _cacheOurs)
+            Dim cachedCount As Integer = If(includeSystemRules, _countAll, _countOurs)
+
+            If cached IsNot Nothing AndAlso Not force Then
+                Try
+                    If CInt(Policy().Rules.Count) = cachedCount Then Return New List(Of RuleInfo)(cached)
+                Catch ex As Exception
+                    Log.Write("Rule count check failed", ex)
+                    ResetPolicy()
+                End Try
+            End If
+
+            Dim result As List(Of RuleInfo)
+            Dim count As Integer
+            Try
+                result = ReadRules(Policy(), includeSystemRules, count)
+            Catch ex As Exception
+                ' the firewall service may have been restarted: get a fresh policy object and try once more
+                Log.Write("Reading rules failed, retrying", ex)
+                ResetPolicy()
+                result = ReadRules(Policy(), includeSystemRules, count)
+            End Try
+
+            If includeSystemRules Then
+                _cacheAll = result
+                _countAll = count
+            Else
+                _cacheOurs = result
+                _countOurs = count
+            End If
+            Return New List(Of RuleInfo)(result)
+        End Function
+
+        Private Function ReadRules(p As Object, includeSystemRules As Boolean, ByRef totalCount As Integer) As List(Of RuleInfo)
+            Dim result As New List(Of RuleInfo)
+            totalCount = CInt(p.Rules.Count)
+            For Each r In p.Rules
+                Try
+                    Dim grouping As String = CStr(r.Grouping)
+                    If grouping = LockdownGroup Then Continue For
+                    Dim isOurs As Boolean = (grouping = GroupName)
+                    If Not includeSystemRules AndAlso Not isOurs Then Continue For
+
+                    Dim app As String = If(CStr(r.ApplicationName), "")
+                    Dim svc As String = ""
+                    Try
+                        svc = If(CStr(r.ServiceName), "")
+                    Catch
+                    End Try
+                    If Not isOurs AndAlso app = "" AndAlso svc = "" Then Continue For ' only app/service based rules
+
+                    Dim info As New RuleInfo With {
+                        .Name = CStr(r.Name),
+                        .Program = app,
+                        .ServiceName = svc,
+                        .Direction = If(CInt(r.Direction) = DIR_IN, "Inbound", "Outbound"),
+                        .Action = If(CInt(r.Action) = ACT_ALLOW, "Allow", "Block"),
+                        .Enabled = CBool(r.Enabled),
+                        .IsOurs = isOurs
+                    }
+                    If isOurs Then ParseDescription(CStr(r.Description), info)
+                    result.Add(info)
+                Catch
+                    ' skip rules that can't be read
+                End Try
+            Next
+            Return result
+        End Function
+
+        Private Shared Function MakeDescription(expiresAt As DateTime?, sessionOnly As Boolean, packageFamily As String) As String
+            Dim d As String = "Created by SimpleFirewall"
+            If sessionOnly Then
+                d &= " | expires=session"
+            ElseIf expiresAt.HasValue Then
+                d &= " | expires=" & expiresAt.Value.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)
+            End If
+            If Not String.IsNullOrEmpty(packageFamily) Then d &= " | pkg=" & packageFamily
+            Return d
+        End Function
+
+        Private Shared Sub ParseDescription(desc As String, info As RuleInfo)
+            If String.IsNullOrEmpty(desc) Then Return
+            For Each part In desc.Split("|"c)
+                Dim t As String = part.Trim()
+                If t.StartsWith("expires=") Then
+                    Dim v As String = t.Substring(8)
+                    If v = "session" Then
+                        info.SessionOnly = True
+                    Else
+                        Dim dt As DateTime
+                        If DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, dt) Then
+                            info.ExpiresAt = dt.ToLocalTime()
+                        End If
+                    End If
+                ElseIf t.StartsWith("pkg=") Then
+                    info.PackageFamily = t.Substring(4)
+                End If
+            Next
+        End Sub
+
+        ' =====================================================================
+        '  Creating rules
+        ' =====================================================================
+
+        Public Shared Function BuildName(programPath As String, inbound As Boolean, allow As Boolean) As String
+            Return $"VBFW - {Path.GetFileName(programPath)} [{If(inbound, "In", "Out")}, {If(allow, "Allow", "Block")}] ({Math.Abs(programPath.ToLowerInvariant().GetHashCode())})"
+        End Function
+
+        Public Shared Function BuildServiceName(serviceName As String, inbound As Boolean, allow As Boolean) As String
+            Return $"VBFW - service {serviceName} [{If(inbound, "In", "Out")}, {If(allow, "Allow", "Block")}]"
+        End Function
+
+        Public Shared Function BuildPackageName(family As String, inbound As Boolean, allow As Boolean) As String
+            Return $"VBFW - store app {family.Split("_"c)(0)} [{If(inbound, "In", "Out")}, {If(allow, "Allow", "Block")}] ({Math.Abs(family.ToLowerInvariant().GetHashCode())})"
+        End Function
+
+        Private Sub AddRuleCore(name As String, oppositeName As String, description As String,
+                                program As String, service As String, packageSid As String,
+                                inbound As Boolean, allow As Boolean)
+            Dim p = Policy()
+
+            ' no duplicates; and remove the opposite action for the same target (otherwise Block always wins)
+            RemoveRule(name)
+            RemoveRule(oppositeName)
+
+            Dim rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule"))
+            rule.Name = name
+            rule.Description = description
+            rule.Grouping = GroupName
+            If program <> "" Then rule.ApplicationName = program
+            If service <> "" Then rule.ServiceName = service
+            If packageSid <> "" Then rule.LocalAppPackageId = packageSid
+            rule.Direction = If(inbound, DIR_IN, DIR_OUT)
+            rule.Action = If(allow, ACT_ALLOW, ACT_BLOCK)
+            rule.Protocol = PROTO_ANY
+            rule.Profiles = PROFILES_ALL
+            rule.Enabled = True
+            p.Rules.Add(rule)
+            InvalidateCache()
+        End Sub
+
+        Public Sub AddRule(programPath As String, inbound As Boolean, allow As Boolean,
+                           Optional expiresAt As DateTime? = Nothing, Optional sessionOnly As Boolean = False)
+            If Not File.Exists(programPath) Then
+                Throw New FileNotFoundException("Program not found.", programPath)
+            End If
+            AddRuleCore(BuildName(programPath, inbound, allow), BuildName(programPath, inbound, Not allow),
+                        MakeDescription(expiresAt, sessionOnly, Nothing), programPath, "", "", inbound, allow)
+        End Sub
+
+        Public Sub AddServiceRule(serviceName As String, inbound As Boolean, allow As Boolean,
+                                  Optional expiresAt As DateTime? = Nothing, Optional sessionOnly As Boolean = False)
+            If String.IsNullOrWhiteSpace(serviceName) Then Throw New ArgumentException("No service selected.")
+            AddRuleCore(BuildServiceName(serviceName, inbound, allow), BuildServiceName(serviceName, inbound, Not allow),
+                        MakeDescription(expiresAt, sessionOnly, Nothing), "", serviceName, "", inbound, allow)
+        End Sub
+
+        Public Sub AddPackageRule(family As String, inbound As Boolean, allow As Boolean,
+                                  Optional expiresAt As DateTime? = Nothing, Optional sessionOnly As Boolean = False)
+            Dim sid As String = AppIdentity.PackageSidFromFamily(family)
+            If String.IsNullOrEmpty(sid) Then Throw New InvalidOperationException("Could not determine the package identity of " & family)
+            AddRuleCore(BuildPackageName(family, inbound, allow), BuildPackageName(family, inbound, Not allow),
+                        MakeDescription(expiresAt, sessionOnly, family), "", "", sid, inbound, allow)
+        End Sub
+
+        ' =====================================================================
+        '  Editing / removing rules
+        ' =====================================================================
+
+        Public Sub RemoveRule(name As String)
+            Try
+                Policy().Rules.Remove(name)
+            Catch
+                ' not found - ignore
+            End Try
+            InvalidateCache()
+        End Sub
+
+        Private Function FindRule(p As Object, info As RuleInfo) As Object
+            For Each x In p.Rules
+                Try
+                    Dim svc As String = ""
+                    Try
+                        svc = If(CStr(x.ServiceName), "")
+                    Catch
+                    End Try
+                    If CStr(x.Name) = info.Name AndAlso
+                       If(CStr(x.ApplicationName), "") = info.Program AndAlso
+                       svc = info.ServiceName AndAlso
+                       (CInt(x.Direction) = DIR_IN) = (info.Direction = "Inbound") Then
+                        Return x
+                    End If
+                Catch
+                End Try
+            Next
+            Return Nothing
+        End Function
+
+        Public Sub SetRuleEnabled(info As RuleInfo, enabled As Boolean)
+            Dim target = FindRule(Policy(), info)
+            If target Is Nothing Then Throw New InvalidOperationException("Rule not found: " & info.Name)
+            target.Enabled = enabled
+            InvalidateCache()
+        End Sub
+
+        Private Shared Function NameFor(info As RuleInfo, allow As Boolean) As String
+            Dim inbound As Boolean = (info.Direction = "Inbound")
+            If info.PackageFamily <> "" Then Return BuildPackageName(info.PackageFamily, inbound, allow)
+            If info.ServiceName <> "" Then Return BuildServiceName(info.ServiceName, inbound, allow)
+            If info.Program <> "" Then Return BuildName(info.Program, inbound, allow)
+            Return info.Name
+        End Function
+
+        ''' <summary>Switches an existing rule between Allow and Block (works for any rule, not just ours).</summary>
+        Public Sub ChangeAction(info As RuleInfo, allow As Boolean)
+            If (info.Action = "Allow") = allow Then Return
+
+            Dim p = Policy()
+            Dim target = FindRule(p, info)
+            If target Is Nothing Then Throw New InvalidOperationException("Rule not found: " & info.Name)
+
+            Dim newName As String = Nothing
+            If info.IsOurs Then
+                newName = NameFor(info, allow)
+                If newName <> info.Name Then RemoveRule(newName) ' avoid a name clash
+            End If
+
+            target.Action = If(allow, ACT_ALLOW, ACT_BLOCK)
+            If newName IsNot Nothing Then target.Name = newName
+            InvalidateCache()
+        End Sub
+
+        ''' <summary>Makes one of our rules temporary (or permanent when both arguments are empty).</summary>
+        Public Sub SetExpiry(info As RuleInfo, expiresAt As DateTime?, sessionOnly As Boolean)
+            If Not info.IsOurs Then Throw New InvalidOperationException("Only rules created by Simple Firewall can be made temporary.")
+            Dim target = FindRule(Policy(), info)
+            If target Is Nothing Then Throw New InvalidOperationException("Rule not found: " & info.Name)
+            target.Description = MakeDescription(expiresAt, sessionOnly, info.PackageFamily)
+            InvalidateCache()
+        End Sub
+
+        ''' <summary>Removes expired temporary rules (and, if asked, all "until exit" rules). Returns how many were removed.</summary>
+        Public Function RemoveExpired(includeSession As Boolean, Optional force As Boolean = False) As Integer
+            Dim names As New List(Of String)
+            Dim now As DateTime = DateTime.Now
+            For Each info In GetRules(False, force)
+                If Not info.IsOurs Then Continue For
+                If (includeSession AndAlso info.SessionOnly) OrElse
+                   (info.ExpiresAt.HasValue AndAlso info.ExpiresAt.Value <= now) Then
+                    names.Add(info.Name)
+                End If
+            Next
+            For Each n In names
+                RemoveRule(n)
+            Next
+            Return names.Count
+        End Function
+
+        ''' <summary>Removes every rule created by this app (used by the uninstaller).</summary>
+        Public Function RemoveAllOurRules() As Integer
+            Dim names As New List(Of String)
+            For Each info In GetRules(False, True)
+                If info.IsOurs Then names.Add(info.Name)
+            Next
+            For Each n In names
+                RemoveRule(n)
+            Next
+            Return names.Count
+        End Function
+
+        Private Sub DisableByName(name As String)
+            Dim p = Policy()
+            For Each r In p.Rules
+                Try
+                    If CStr(r.Name) = name Then
+                        r.Enabled = False
+                        Exit For
+                    End If
+                Catch
+                End Try
+            Next
+            InvalidateCache()
+        End Sub
+
+        ' =====================================================================
+        '  Import / export
+        ' =====================================================================
+
+        Public Function ExportRules(filePath As String, rules As IEnumerable(Of RuleInfo)) As Integer
+            Dim data As New RuleExportFile()
+            For Each r In rules
+                If Not r.IsOurs OrElse r.SessionOnly OrElse r.ExpiresAt.HasValue Then Continue For ' only permanent rules
+                data.Rules.Add(New RuleExportItem With {
+                    .Program = r.Program, .ServiceName = r.ServiceName, .PackageFamily = r.PackageFamily,
+                    .Direction = r.Direction, .Action = r.Action, .Enabled = r.Enabled})
+            Next
+            File.WriteAllText(filePath, JsonSerializer.Serialize(data, New JsonSerializerOptions() With {.WriteIndented = True}))
+            Return data.Rules.Count
+        End Function
+
+        Public Function ImportRules(filePath As String) As ImportResult
+            Dim res As New ImportResult()
+            Dim data = JsonSerializer.Deserialize(Of RuleExportFile)(File.ReadAllText(filePath))
+            If data Is Nothing OrElse data.Rules Is Nothing Then Throw New InvalidDataException("This is not a Simple Firewall rules file.")
+
+            For Each it In data.Rules
+                Try
+                    Dim inbound As Boolean = (it.Direction = "Inbound")
+                    Dim allow As Boolean = (it.Action = "Allow")
+                    Dim name As String
+                    If Not String.IsNullOrEmpty(it.PackageFamily) Then
+                        AddPackageRule(it.PackageFamily, inbound, allow)
+                        name = BuildPackageName(it.PackageFamily, inbound, allow)
+                    ElseIf Not String.IsNullOrEmpty(it.ServiceName) Then
+                        AddServiceRule(it.ServiceName, inbound, allow)
+                        name = BuildServiceName(it.ServiceName, inbound, allow)
+                    Else
+                        If String.IsNullOrEmpty(it.Program) OrElse Not File.Exists(it.Program) Then
+                            res.SkippedMissing += 1
+                            Continue For
+                        End If
+                        AddRule(it.Program, inbound, allow)
+                        name = BuildName(it.Program, inbound, allow)
+                    End If
+                    If Not it.Enabled Then DisableByName(name)
+                    res.Added += 1
+                Catch ex As Exception
+                    Log.Write("Import: could not create a rule", ex)
+                    res.Failed += 1
+                End Try
+            Next
+            Return res
+        End Function
+
+    End Class
+End Namespace

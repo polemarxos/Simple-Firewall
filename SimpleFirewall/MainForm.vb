@@ -1,0 +1,1238 @@
+Imports System.Collections.Generic
+Imports System.Diagnostics
+Imports System.Drawing
+Imports System.IO
+Imports System.Linq
+Imports System.Media
+Imports System.Threading.Tasks
+Imports System.Windows.Forms
+
+Namespace SimpleFirewall
+
+    Public Class MainForm
+        Inherits Form
+
+        Private ReadOnly _fw As New FirewallManager()
+        Private ReadOnly _monitor As New ConnectionMonitor()
+        Private ReadOnly _settings As AppSettings = AppSettings.Load()
+        Private ReadOnly _usage As New UsageTracker()
+
+        ' rule data
+        Private _rules As New List(Of RuleInfo)
+        Private _sortCol As Integer = 0
+        Private _sortAsc As Boolean = True
+        Private _flash As String = ""
+
+        ' popup queue state
+        Private ReadOnly _pending As New HashSet(Of String)
+        Private ReadOnly _ignored As New HashSet(Of String)
+        Private _known As New HashSet(Of String)
+        Private _toast As ToastForm
+        Private ReadOnly _burst As New List(Of ConnectionInfo)
+        Private ReadOnly _burstTimer As New System.Windows.Forms.Timer() With {.Interval = 1500}
+        Private ReadOnly _autoNames As New List(Of String)
+        Private ReadOnly _autoTimer As New System.Windows.Forms.Timer() With {.Interval = 4000}
+
+        ' strict mode state
+        Private _strictActive As Boolean
+        Private _prevOutbound As Integer()
+        Private _lastMode As Integer = 0
+        Private _changingMode As Boolean
+        Private _restoringMode As Boolean
+
+        Private _exiting As Boolean
+        Private _startHidden As Boolean
+        Private ReadOnly _tray As New NotifyIcon()
+        Private ReadOnly _expireTimer As New System.Windows.Forms.Timer() With {.Interval = 30000}
+
+        ' pages
+        Private ReadOnly _nav As New NavBar()
+        Private ReadOnly _pageRules As New Panel()
+        Private ReadOnly _connections As New ConnectionsPage()
+        Private ReadOnly _usagePage As New UsagePage()
+
+        ' header
+        Private ReadOnly pillStatus As New PillLabel()
+        Private ReadOnly btnFwToggle As New Button()
+        Private ReadOnly btnSettings As New Button()
+        ' popup mode
+        Private ReadOnly cboMode As New ComboBox()
+        Private ReadOnly btnResetOutbound As New Button()
+        ' filters
+        Private ReadOnly txtSearch As New TextBox()
+        Private ReadOnly cboDirFilter As New ComboBox()
+        Private ReadOnly cboActFilter As New ComboBox()
+        Private ReadOnly chkAll As New CheckBox()
+        Private ReadOnly btnAddRule As New Button()
+        ' list + actions
+        Private ReadOnly lv As New BufferedListView()
+        Private ReadOnly btnAllowSel As New Button()
+        Private ReadOnly btnBlockSel As New Button()
+        Private ReadOnly btnToggleSel As New Button()
+        Private ReadOnly btnDelete As New Button()
+        Private ReadOnly btnImport As New Button()
+        Private ReadOnly btnExport As New Button()
+        Private ReadOnly btnRefresh As New Button()
+        ' status bar
+        Private ReadOnly lblCount As New ToolStripStatusLabel()
+        Private ReadOnly lblModeStatus As New ToolStripStatusLabel()
+
+        Public Sub New(Optional startHidden As Boolean = False)
+            _startHidden = startHidden
+            UiTheme.SetMode(CType(_settings.Theme, ThemeMode))
+
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
+            AutoScaleMode = AutoScaleMode.Dpi
+            Text = "Simple Firewall"
+            Icon = UiTheme.AppIcon()
+            Font = New Font("Segoe UI", 9.0F)
+            Width = 1180
+            Height = 760
+            MinimumSize = New Size(1000, 600)
+            StartPosition = FormStartPosition.CenterScreen
+            KeyPreview = True
+
+            BuildUi()
+            BuildTray()
+            AddHandler _monitor.ConnectionSeen, AddressOf OnConnectionSeen
+            AddHandler _monitor.ConnectionLogged, Sub(s, info) _connections.AddEntry(info)
+            AddHandler _connections.RuleRequested, AddressOf OnRuleRequested
+            AddHandler _connections.MonitoringToggleRequested, AddressOf OnMonitoringToggle
+            AddHandler KeyDown, AddressOf OnFormKeyDown
+            AddHandler _expireTimer.Tick, AddressOf OnExpireTick
+            AddHandler _burstTimer.Tick, AddressOf OnBurstTimer
+            AddHandler _autoTimer.Tick, AddressOf OnAutoTimer
+
+            ApplyTheme()
+
+            ' temporary rules from the last session ("until Simple Firewall closes") are gone now
+            Try
+                _fw.RemoveExpired(True, True)
+            Catch ex As Exception
+                Log.Write("Cleaning up temporary rules failed", ex)
+            End Try
+
+            ' lockdown is on: make sure the guard service is still installed
+            If _settings.BlockUntilStart Then
+                Try
+                    StartupManager.EnsureGuardInstalled()
+                Catch ex As Exception
+                    Log.Write("Guard service check failed", ex)
+                End Try
+            End If
+
+            RefreshAll()
+            RestorePopupMode()
+            UpdateMonitorState()
+            UpdateModeStatus()
+            If _settings.TrackUsage Then _usage.Start()
+            UpdateUsagePage()
+            _expireTimer.Start()
+        End Sub
+
+        ' =====================================================================
+        '  UI construction
+        ' =====================================================================
+
+        Private Sub BuildUi()
+            BuildRulesPage()
+
+            _connections.Visible = False
+            _usagePage.Visible = False
+
+            ' ---------- Status bar ----------
+            Dim ss As New StatusStrip() With {.SizingGrip = False}
+            lblCount.Text = ""
+            ss.Items.AddRange({lblCount, New ToolStripStatusLabel() With {.Spring = True}, lblModeStatus})
+
+            ' ---------- Nav ----------
+            _nav.SetItems("Rules", "Connections", "Data usage")
+            AddHandler _nav.SelectedChanged, Sub() ShowPage(_nav.SelectedIndex)
+
+            ' ---------- Header ----------
+            Dim pnlHeader As New Panel() With {.Dock = DockStyle.Top, .Height = 80, .Tag = "header"}
+            Dim lblTitle As New Label() With {
+                .Text = "Simple Firewall", .ForeColor = Color.White, .Font = New Font("Segoe UI Semibold", 18.0F),
+                .AutoSize = True, .Location = New Point(20, 10), .BackColor = Color.Transparent, .Tag = "keep"
+            }
+            Dim lblSub As New Label() With {
+                .Text = "Application firewall for Windows 11", .ForeColor = Color.FromArgb(156, 163, 175),
+                .AutoSize = True, .Location = New Point(23, 48), .BackColor = Color.Transparent, .Tag = "keep"
+            }
+            Dim pnlRight As New FlowLayoutPanel() With {
+                .Dock = DockStyle.Right, .AutoSize = True, .WrapContents = False,
+                .Padding = New Padding(0, 24, 20, 0), .BackColor = Color.Transparent, .Tag = "keep"
+            }
+            pillStatus.Size = New Size(170, 32)
+            pillStatus.Margin = New Padding(0, 0, 12, 0)
+            btnFwToggle.Width = 150
+            UiTheme.StyleButton(btnFwToggle, ButtonKind.Header)
+            btnFwToggle.Height = 32
+            btnFwToggle.Margin = New Padding(0)
+            AddHandler btnFwToggle.Click, AddressOf OnToggleFirewall
+            btnSettings.Text = "Settings"
+            btnSettings.Width = 100
+            UiTheme.StyleButton(btnSettings, ButtonKind.Header)
+            btnSettings.Height = 32
+            btnSettings.Margin = New Padding(8, 0, 0, 0)
+            AddHandler btnSettings.Click, AddressOf OnSettings
+            pnlRight.Controls.AddRange({pillStatus, btnFwToggle, btnSettings})
+            pnlHeader.Controls.AddRange({pnlRight, lblTitle, lblSub})
+
+            ' Dock order: Fill pages first, outermost (top/bottom) last
+            Controls.Add(_pageRules)
+            Controls.Add(_connections)
+            Controls.Add(_usagePage)
+            Controls.Add(ss)
+            Controls.Add(_nav)
+            Controls.Add(pnlHeader)
+        End Sub
+
+        Private Sub BuildRulesPage()
+            _pageRules.Dock = DockStyle.Fill
+
+            ' ---------- Rule list ----------
+            Dim pnlContent As New Panel() With {.Dock = DockStyle.Fill, .Padding = New Padding(20, 0, 20, 8)}
+            lv.Dock = DockStyle.Fill
+            lv.View = View.Details
+            lv.FullRowSelect = True
+            lv.MultiSelect = True
+            lv.HideSelection = False
+            lv.BorderStyle = BorderStyle.FixedSingle
+            lv.OwnerDraw = True
+            lv.SmallImageList = New ImageList() With {.ImageSize = New Size(1, UiTheme.Px(Me, 38))}
+            lv.Columns.Add("Application", 230)
+            lv.Columns.Add("Path", 360)
+            lv.Columns.Add("Direction", 110)
+            lv.Columns.Add("Action", 90)
+            lv.Columns.Add("Status", 100)
+            lv.Columns.Add("Expires", 110)
+            AddHandler lv.DrawColumnHeader, Sub(s, e) ListPainter.DrawHeader(e, _sortCol, _sortAsc)
+            AddHandler lv.DrawItem, Sub(s, e)
+                                    End Sub
+            AddHandler lv.DrawSubItem, AddressOf OnDrawSubItem
+            AddHandler lv.ColumnClick, AddressOf OnColumnClick
+            AddHandler lv.SizeChanged, Sub() FitPathColumn()
+            AddHandler lv.MouseDoubleClick, Sub(s, e)
+                                                If lv.HitTest(e.Location).Item IsNot Nothing Then SwitchSelected()
+                                            End Sub
+            AddHandler lv.KeyDown, Sub(s, e)
+                                       If e.KeyCode = Keys.Delete Then OnDelete(Nothing, EventArgs.Empty)
+                                   End Sub
+            lv.ContextMenuStrip = BuildContextMenu()
+            pnlContent.Controls.Add(lv)
+
+            ' ---------- Bottom action bar ----------
+            Dim pnlActions As New Panel() With {.Dock = DockStyle.Bottom, .Height = 62}
+            Dim flow As New FlowLayoutPanel() With {.Dock = DockStyle.Fill, .Padding = New Padding(20, 12, 0, 0), .WrapContents = False}
+            btnAllowSel.Text = "Allow selected"
+            btnAllowSel.Width = 130
+            UiTheme.StyleButton(btnAllowSel, ButtonKind.Success)
+            btnBlockSel.Text = "Block selected"
+            btnBlockSel.Width = 130
+            UiTheme.StyleButton(btnBlockSel, ButtonKind.Danger)
+            btnToggleSel.Text = "Enable / Disable"
+            btnToggleSel.Width = 130
+            UiTheme.StyleButton(btnToggleSel, ButtonKind.Neutral)
+            btnDelete.Text = "Delete"
+            btnDelete.Width = 90
+            UiTheme.StyleButton(btnDelete, ButtonKind.DangerOutline)
+            AddHandler btnAllowSel.Click, Sub() SetActionForSelected(True)
+            AddHandler btnBlockSel.Click, Sub() SetActionForSelected(False)
+            AddHandler btnToggleSel.Click, AddressOf OnToggleRule
+            AddHandler btnDelete.Click, AddressOf OnDelete
+            flow.Controls.AddRange({btnAllowSel, btnBlockSel, btnToggleSel, btnDelete})
+
+            Dim flowRight As New FlowLayoutPanel() With {.Dock = DockStyle.Right, .AutoSize = True, .WrapContents = False, .Padding = New Padding(0, 12, 20, 0)}
+            btnImport.Text = "Import..."
+            btnImport.Width = 100
+            UiTheme.StyleButton(btnImport, ButtonKind.Neutral)
+            btnExport.Text = "Export..."
+            btnExport.Width = 100
+            UiTheme.StyleButton(btnExport, ButtonKind.Neutral)
+            AddHandler btnImport.Click, AddressOf OnImport
+            AddHandler btnExport.Click, AddressOf OnExport
+            btnRefresh.Text = "Refresh"
+            btnRefresh.Width = 90
+            UiTheme.StyleButton(btnRefresh, ButtonKind.Neutral)
+            AddHandler btnRefresh.Click, Sub() RefreshFromWindows()
+            flowRight.Controls.AddRange({btnRefresh, btnImport, btnExport})
+            pnlActions.Controls.Add(flow)
+            pnlActions.Controls.Add(flowRight)
+
+            ' ---------- Filter bar ----------
+            Dim pnlFilters As New Panel() With {.Dock = DockStyle.Top, .Height = 58}
+            txtSearch.PlaceholderText = "Search applications or paths..."
+            txtSearch.Location = New Point(20, 17)
+            txtSearch.Width = 270
+            AddHandler txtSearch.TextChanged, Sub() ApplyFilter()
+            cboDirFilter.DropDownStyle = ComboBoxStyle.DropDownList
+            cboDirFilter.Items.AddRange({"All directions", "Incoming", "Outgoing"})
+            cboDirFilter.SelectedIndex = 0
+            cboDirFilter.Location = New Point(302, 17)
+            cboDirFilter.Width = 140
+            AddHandler cboDirFilter.SelectedIndexChanged, Sub() ApplyFilter()
+            cboActFilter.DropDownStyle = ComboBoxStyle.DropDownList
+            cboActFilter.Items.AddRange({"All actions", "Allow", "Block"})
+            cboActFilter.SelectedIndex = 0
+            cboActFilter.Location = New Point(454, 17)
+            cboActFilter.Width = 120
+            AddHandler cboActFilter.SelectedIndexChanged, Sub() ApplyFilter()
+            chkAll.Text = "Include system rules"
+            chkAll.AutoSize = True
+            chkAll.Location = New Point(590, 19)
+            AddHandler chkAll.CheckedChanged, Sub() LoadRules()
+
+            Dim pnlAddHost As New Panel() With {.Dock = DockStyle.Right, .Width = 190, .Padding = New Padding(0, 11, 20, 11)}
+            btnAddRule.Text = "+  Add rule"
+            btnAddRule.Dock = DockStyle.Fill
+            UiTheme.StyleButton(btnAddRule, ButtonKind.Primary)
+            AddHandler btnAddRule.Click, AddressOf OnAddRule
+            pnlAddHost.Controls.Add(btnAddRule)
+            pnlFilters.Controls.AddRange({txtSearch, cboDirFilter, cboActFilter, chkAll, pnlAddHost})
+
+            ' ---------- Popup-mode card ----------
+            Dim pnlMode As New Panel() With {.Dock = DockStyle.Top, .Height = 66, .Tag = "card"}
+            AddHandler pnlMode.Paint, Sub(s, e)
+                                          Using pen As New Pen(UiTheme.Border)
+                                              e.Graphics.DrawLine(pen, 0, pnlMode.Height - 1, pnlMode.Width, pnlMode.Height - 1)
+                                          End Using
+                                      End Sub
+            Dim lblModeTitle As New Label() With {.Text = "Connection popups", .Font = New Font("Segoe UI Semibold", 10.0F), .AutoSize = True, .Location = New Point(20, 13)}
+            Dim lblModeSub As New Label() With {.Text = "Get asked before new apps connect", .AutoSize = True, .Location = New Point(21, 36), .Tag = "muted"}
+            cboMode.DropDownStyle = ComboBoxStyle.DropDownList
+            cboMode.Items.AddRange({"Off",
+                                    "Notify  -  allow by default, ask about each new app",
+                                    "Strict  -  block by default, ask about each new app"})
+            cboMode.SelectedIndex = 0
+            cboMode.Location = New Point(260, 20)
+            cboMode.Width = 400
+            AddHandler cboMode.SelectedIndexChanged, AddressOf OnModeChanged
+            btnResetOutbound.Text = "Reset outbound to Allow"
+            btnResetOutbound.Location = New Point(676, 16)
+            btnResetOutbound.Width = 190
+            UiTheme.StyleButton(btnResetOutbound, ButtonKind.Neutral)
+            AddHandler btnResetOutbound.Click, AddressOf OnResetOutbound
+            pnlMode.Controls.AddRange({lblModeTitle, lblModeSub, cboMode, btnResetOutbound})
+
+            _pageRules.Controls.Add(pnlContent)
+            _pageRules.Controls.Add(pnlActions)
+            _pageRules.Controls.Add(pnlFilters)
+            _pageRules.Controls.Add(pnlMode)
+        End Sub
+
+        Private Function BuildContextMenu() As ContextMenuStrip
+            Dim ctx As New ContextMenuStrip()
+            ctx.Items.Add("Allow", Nothing, Sub() SetActionForSelected(True))
+            ctx.Items.Add("Block", Nothing, Sub() SetActionForSelected(False))
+            ctx.Items.Add("Switch Allow / Block", Nothing, Sub() SwitchSelected())
+            ctx.Items.Add(New ToolStripSeparator())
+            ctx.Items.Add("Allow for 1 hour", Nothing, Sub() SetActionTemporary(True))
+            ctx.Items.Add("Block for 1 hour", Nothing, Sub() SetActionTemporary(False))
+            ctx.Items.Add("Make permanent", Nothing, Sub() MakePermanent())
+            ctx.Items.Add(New ToolStripSeparator())
+            ctx.Items.Add("Enable / Disable", Nothing, Sub() OnToggleRule(Nothing, EventArgs.Empty))
+            ctx.Items.Add("Open file location", Nothing, Sub() OpenFileLocation())
+            ctx.Items.Add("Copy path", Nothing, Sub() CopyPath())
+            ctx.Items.Add(New ToolStripSeparator())
+            ctx.Items.Add("Delete", Nothing, Sub() OnDelete(Nothing, EventArgs.Empty))
+            AddHandler ctx.Opening, Sub(s, e)
+                                        e.Cancel = (lv.SelectedItems.Count = 0)
+                                    End Sub
+            Return ctx
+        End Function
+
+        Private Sub BuildTray()
+            Dim menu As New ContextMenuStrip()
+            menu.Items.Add("Open Simple Firewall", Nothing, Sub() ShowMainWindow())
+            menu.Items.Add("Exit", Nothing, Sub()
+                                                _exiting = True
+                                                Close()
+                                            End Sub)
+            _tray.Icon = UiTheme.AppIcon()
+            _tray.Text = "Simple Firewall"
+            _tray.ContextMenuStrip = menu
+            _tray.Visible = True
+            AddHandler _tray.DoubleClick, Sub() ShowMainWindow()
+        End Sub
+
+        Private Sub ShowMainWindow()
+            Show()
+            WindowState = FormWindowState.Normal
+            Activate()
+        End Sub
+
+        Private Sub ShowPage(index As Integer)
+            _pageRules.Visible = (index = 0)
+            _connections.Visible = (index = 1)
+            _usagePage.Visible = (index = 2)
+            If index = 2 Then _usagePage.RefreshData()
+        End Sub
+
+        Private Sub ApplyTheme()
+            UiTheme.SetMode(CType(_settings.Theme, ThemeMode))
+            UiTheme.Apply(Me)
+            UiTheme.ApplyMenu(lv.ContextMenuStrip)
+            UiTheme.ApplyMenu(_tray.ContextMenuStrip)
+            _connections.ApplyMenuTheme()
+            lv.Invalidate()
+        End Sub
+
+        Private Sub ShowProblem(message As String)
+            If Visible Then
+                MessageBox.Show(Me, message, "Simple Firewall", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Else
+                _tray.ShowBalloonTip(5000, "Simple Firewall", message, ToolTipIcon.Warning)
+            End If
+        End Sub
+
+        Private Sub RefreshFromWindows()
+            _fw.InvalidateCache()
+            RefreshAll()
+        End Sub
+
+        ' a second instance broadcasts this message: bring the window forward
+        Protected Overrides Sub WndProc(ByRef m As Message)
+            If m.Msg = Program.ShowMeMessage Then
+                ShowMainWindow()
+                Return
+            End If
+            MyBase.WndProc(m)
+        End Sub
+
+        Private Sub OnFormKeyDown(sender As Object, e As KeyEventArgs)
+            If e.KeyCode = Keys.F5 Then
+                RefreshFromWindows()
+                e.Handled = True
+                Return
+            End If
+            If e.Control AndAlso e.KeyCode = Keys.F Then
+                If _nav.SelectedIndex = 0 Then txtSearch.Focus()
+                e.Handled = True
+            End If
+        End Sub
+
+        ' Start minimised to the tray (used when launched at sign-in with --tray)
+        Protected Overrides Sub SetVisibleCore(value As Boolean)
+            If _startHidden AndAlso Not IsHandleCreated Then
+                CreateHandle()   ' needed so BeginInvoke works while hidden
+                _startHidden = False
+                value = False
+            End If
+            MyBase.SetVisibleCore(value)
+        End Sub
+
+        Protected Overrides Sub OnFormClosing(e As FormClosingEventArgs)
+            If Not _exiting AndAlso e.CloseReason = CloseReason.UserClosing Then
+                ' keep running in the tray so popups continue to work
+                e.Cancel = True
+                Hide()
+                _tray.ShowBalloonTip(3000, "Simple Firewall", "Still running in the tray. Right-click the icon to exit.", ToolTipIcon.Info)
+                Return
+            End If
+
+            If _exiting AndAlso e.CloseReason = CloseReason.UserClosing AndAlso _settings.BlockUntilStart Then
+                If MessageBox.Show(Me, "Lockdown is enabled: if you exit, ALL network traffic will be blocked until Simple Firewall is started again." &
+                                   vbCrLf & vbCrLf & "Exit anyway?", "Exit Simple Firewall",
+                                   MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
+                    _exiting = False
+                    e.Cancel = True
+                    Return
+                End If
+            End If
+
+            Try
+                _expireTimer.Stop()
+                _burstTimer.Stop()
+                _autoTimer.Stop()
+                If _toast IsNot Nothing AndAlso Not _toast.IsDisposed Then _toast.Close()
+                _monitor.Dispose()
+                RestoreOutbound()
+                _connections.Shutdown()
+                _usage.Dispose()
+                _fw.RemoveExpired(True, True)   ' "until Simple Firewall closes" rules
+            Catch ex As Exception
+                Log.Write("Shutdown cleanup failed", ex)
+            End Try
+
+            ' lockdown: keep everything blocked while the app is not running
+            If _settings.BlockUntilStart Then
+                Try
+                    _fw.SetLockdown(True)
+                Catch
+                End Try
+            End If
+
+            _tray.Visible = False
+            _tray.Dispose()
+            MyBase.OnFormClosing(e)
+        End Sub
+
+        ' =====================================================================
+        '  Rules list drawing
+        ' =====================================================================
+
+        Private Sub FitPathColumn()
+            Dim others As Integer = 0
+            For i As Integer = 0 To lv.Columns.Count - 1
+                If i <> 1 Then others += lv.Columns(i).Width
+            Next
+            lv.Columns(1).Width = Math.Max(160, lv.ClientSize.Width - others)
+        End Sub
+
+        Private Sub OnDrawSubItem(sender As Object, e As DrawListViewSubItemEventArgs)
+            Dim g = e.Graphics
+            Dim r = e.Bounds
+            If e.ColumnIndex = 0 Then r = New Rectangle(r.X, r.Y, lv.Columns(0).Width, r.Height)
+
+            Dim info = TryCast(e.Item.Tag, RuleInfo)
+            ListPainter.DrawCellBack(g, r, e.Item.Selected, e.ItemIndex)
+            If info Is Nothing Then Return
+
+            Dim fore As Color = If(info.Enabled, UiTheme.TextPrimary, UiTheme.TextMuted)
+            Select Case e.ColumnIndex
+                Case 0
+                    Dim sz As Integer = UiTheme.Px(Me, 22)
+                    g.DrawImage(IconCache.ForPath(info.Program), r.X + 10, r.Y + (r.Height - sz) \ 2, sz, sz)
+                    ListPainter.DrawCellText(g, info.DisplayName, r, fore, True, 10 + sz + 8)
+                Case 1
+                    ListPainter.DrawCellText(g, info.PathText, r, UiTheme.TextMuted)
+                Case 2
+                    Dim txt As String = If(info.Direction = "Inbound", ChrW(&H2193) & "  Incoming", ChrW(&H2191) & "  Outgoing")
+                    ListPainter.DrawCellText(g, txt, r, fore)
+                Case 3
+                    If info.Enabled Then
+                        If info.Action = "Allow" Then
+                            ListPainter.DrawBadge(Me, g, r, "Allow", UiTheme.AllowBadgeBack, UiTheme.AllowBadgeFore)
+                        Else
+                            ListPainter.DrawBadge(Me, g, r, "Block", UiTheme.BlockBadgeBack, UiTheme.BlockBadgeFore)
+                        End If
+                    Else
+                        ListPainter.DrawBadge(Me, g, r, info.Action, UiTheme.HeaderBg, UiTheme.TextMuted)
+                    End If
+                Case 4
+                    ListPainter.DrawDotText(Me, g, r, If(info.Enabled, "Enabled", "Disabled"),
+                                            If(info.Enabled, UiTheme.Green, Color.FromArgb(156, 163, 175)), fore)
+                Case 5
+                    ListPainter.DrawCellText(g, info.ExpiresText, r, If(info.ExpiresText = "-", UiTheme.TextMuted, fore))
+            End Select
+        End Sub
+
+        Private Sub OnColumnClick(sender As Object, e As ColumnClickEventArgs)
+            If e.Column = _sortCol Then
+                _sortAsc = Not _sortAsc
+            Else
+                _sortCol = e.Column
+                _sortAsc = True
+            End If
+            ApplyFilter()
+            lv.Invalidate()
+        End Sub
+
+        ' =====================================================================
+        '  Data
+        ' =====================================================================
+
+        Private Sub RefreshAll()
+            UpdateStatus()
+            LoadRules()
+            RefreshKnown()
+        End Sub
+
+        Private Sub RefreshKnown()
+            Try
+                _known = New HashSet(Of String)()
+                For Each r In _fw.GetRules(False)
+                    Dim k As String = r.KnownKey
+                    If k <> "" Then _known.Add(k)
+                Next
+            Catch
+            End Try
+        End Sub
+
+        Private Sub UpdateStatus()
+            Try
+                Dim isOn As Boolean = _fw.IsFirewallEnabled()
+                pillStatus.Text = If(isOn, "Firewall ON", "Firewall OFF")
+                pillStatus.PillColor = If(isOn, UiTheme.Green, UiTheme.Red)
+                btnFwToggle.Text = If(isOn, "Turn off", "Turn on")
+            Catch
+                pillStatus.Text = "Unknown"
+                pillStatus.PillColor = Color.Gray
+            End Try
+        End Sub
+
+        Private Sub UpdateModeStatus()
+            Dim mode As String = "off"
+            Select Case cboMode.SelectedIndex
+                Case 1 : mode = "notify mode"
+                Case 2 : mode = "strict mode"
+            End Select
+            lblModeStatus.Text = $"Popups: {mode}   |   Lockdown: {If(_settings.BlockUntilStart, "on", "off")}"
+        End Sub
+
+        Private Sub LoadRules()
+            Try
+                Cursor = Cursors.WaitCursor
+                _rules = _fw.GetRules(chkAll.Checked)
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Error loading rules", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                _rules = New List(Of RuleInfo)
+            Finally
+                Cursor = Cursors.Default
+            End Try
+            ApplyFilter()
+        End Sub
+
+        Private Function Matches(r As RuleInfo, query As String) As Boolean
+            If query <> "" Then
+                If r.DisplayName.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 AndAlso
+                   r.PathText.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 Then Return False
+            End If
+            If cboDirFilter.SelectedIndex = 1 AndAlso r.Direction <> "Inbound" Then Return False
+            If cboDirFilter.SelectedIndex = 2 AndAlso r.Direction <> "Outbound" Then Return False
+            If cboActFilter.SelectedIndex = 1 AndAlso r.Action <> "Allow" Then Return False
+            If cboActFilter.SelectedIndex = 2 AndAlso r.Action <> "Block" Then Return False
+            Return True
+        End Function
+
+        Private Function SortKey(r As RuleInfo) As String
+            Select Case _sortCol
+                Case 0 : Return r.DisplayName
+                Case 1 : Return r.PathText
+                Case 2 : Return r.Direction
+                Case 3 : Return r.Action
+                Case 4 : Return If(r.Enabled, "0", "1")
+                Case Else
+                    If r.SessionOnly Then Return "1"
+                    If r.ExpiresAt.HasValue Then Return "0" & r.ExpiresAt.Value.Ticks.ToString("D20")
+                    Return "2"
+            End Select
+        End Function
+
+        Private Sub ApplyFilter()
+            Dim keep As New HashSet(Of String)(SelectedRules().Select(Function(r) r.Id))
+            Dim q As String = txtSearch.Text.Trim()
+
+            Dim rows As IEnumerable(Of RuleInfo) = _rules.Where(Function(r) Matches(r, q))
+            rows = If(_sortAsc,
+                      rows.OrderBy(Function(r) SortKey(r), StringComparer.OrdinalIgnoreCase),
+                      rows.OrderByDescending(Function(r) SortKey(r), StringComparer.OrdinalIgnoreCase))
+            Dim list = rows.ToList()
+
+            lv.BeginUpdate()
+            Try
+                lv.Items.Clear()
+                For Each r In list
+                    Dim item As New ListViewItem(r.DisplayName) With {.Tag = r}
+                    item.SubItems.Add(r.PathText)
+                    item.SubItems.Add(r.Direction)
+                    item.SubItems.Add(r.Action)
+                    item.SubItems.Add(If(r.Enabled, "Enabled", "Disabled"))
+                    item.SubItems.Add(r.ExpiresText)
+                    lv.Items.Add(item)
+                    If keep.Contains(r.Id) Then item.Selected = True
+                Next
+            Finally
+                lv.EndUpdate()
+            End Try
+            FitPathColumn()
+
+            Dim allowCount As Integer = list.Where(Function(r) r.Action = "Allow").Count()
+            Dim blockCount As Integer = list.Count - allowCount
+            Dim msg As String = $"{list.Count} of {_rules.Count} rules   |   {allowCount} allow   |   {blockCount} block   |   Tip: double-click a rule to switch Allow/Block"
+            If _flash <> "" Then msg = _flash & "   |   " & msg
+            _flash = ""
+            lblCount.Text = msg
+        End Sub
+
+        Private Function SelectedRules() As List(Of RuleInfo)
+            Return lv.SelectedItems.Cast(Of ListViewItem)().Select(Function(i) DirectCast(i.Tag, RuleInfo)).ToList()
+        End Function
+
+        ' =====================================================================
+        '  Rule actions
+        ' =====================================================================
+
+        Private Sub SetActionForSelected(allow As Boolean)
+            Dim sel = SelectedRules()
+            If sel.Count = 0 Then Return
+            Try
+                For Each r In sel
+                    _fw.ChangeAction(r, allow)
+                Next
+                _flash = $"{sel.Count} rule(s) set to {If(allow, "Allow", "Block")}"
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Could not change rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+            LoadRules()
+        End Sub
+
+        Private Sub SwitchSelected()
+            Dim sel = SelectedRules()
+            If sel.Count = 0 Then Return
+            Try
+                For Each r In sel
+                    _fw.ChangeAction(r, r.Action <> "Allow")
+                Next
+                _flash = $"Switched {sel.Count} rule(s)"
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Could not change rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+            LoadRules()
+        End Sub
+
+        Private Sub SetActionTemporary(allow As Boolean)
+            Dim sel = SelectedRules()
+            If sel.Count = 0 Then Return
+            If sel.Any(Function(r) Not r.IsOurs) Then
+                MessageBox.Show(Me, "Only rules created by Simple Firewall can be temporary. Untick 'Include system rules' or select other rules.",
+                                "Simple Firewall", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+            Try
+                For Each r In sel
+                    _fw.SetExpiry(r, DateTime.Now.AddHours(1), False)   ' first: the rule still has its old name here
+                    _fw.ChangeAction(r, allow)
+                Next
+                _flash = $"{sel.Count} rule(s) set to {If(allow, "Allow", "Block")} for 1 hour"
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Could not change rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+            LoadRules()
+        End Sub
+
+        Private Sub MakePermanent()
+            Dim sel = SelectedRules().Where(Function(r) r.IsOurs AndAlso (r.SessionOnly OrElse r.ExpiresAt.HasValue)).ToList()
+            If sel.Count = 0 Then Return
+            Try
+                For Each r In sel
+                    _fw.SetExpiry(r, Nothing, False)
+                Next
+                _flash = $"{sel.Count} rule(s) are now permanent"
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+            LoadRules()
+        End Sub
+
+        Private Sub OnToggleRule(sender As Object, e As EventArgs)
+            Dim sel = SelectedRules()
+            If sel.Count = 0 Then Return
+            Try
+                For Each r In sel
+                    _fw.SetRuleEnabled(r, Not r.Enabled)
+                Next
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+            LoadRules()
+        End Sub
+
+        Private Sub OnDelete(sender As Object, e As EventArgs)
+            Dim sel = SelectedRules()
+            If sel.Count = 0 Then Return
+
+            Dim text As String = $"Delete {sel.Count} rule(s)?"
+            If sel.Any(Function(r) Not r.IsOurs) Then
+                text &= vbCrLf & vbCrLf & "Some of the selected rules were NOT created by Simple Firewall (system rules)."
+            End If
+            If MessageBox.Show(Me, text, "Confirm delete", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+
+            Try
+                For Each r In sel
+                    _fw.RemoveRule(r.Name)
+                Next
+                _ignored.Clear()
+                _monitor.ResetSeen() ' apps without rules will prompt again
+                _flash = $"Deleted {sel.Count} rule(s)"
+                RefreshAll()
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+        End Sub
+
+        Private Sub OpenFileLocation()
+            Dim sel = SelectedRules()
+            If sel.Count = 0 OrElse sel(0).Program = "" Then Return
+            Try
+                Dim p As String = Environment.ExpandEnvironmentVariables(sel(0).Program)
+                If File.Exists(p) Then Process.Start("explorer.exe", "/select,""" & p & """")
+            Catch
+            End Try
+        End Sub
+
+        Private Sub CopyPath()
+            Dim sel = SelectedRules()
+            If sel.Count = 0 OrElse sel(0).Program = "" Then Return
+            Try
+                Clipboard.SetText(sel(0).Program)
+            Catch
+            End Try
+        End Sub
+
+        Private Sub OnAddRule(sender As Object, e As EventArgs)
+            Using dlg As New AddRuleDialog()
+                If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
+
+                Dim expires As DateTime? = Nothing
+                Dim session As Boolean = False
+                DurationHelper.Resolve(dlg.Duration, expires, session)
+
+                Try
+                    Dim directions As New List(Of Boolean)
+                    If dlg.ApplyIncoming Then directions.Add(True)
+                    If dlg.ApplyOutgoing Then directions.Add(False)
+                    For Each inbound In directions
+                        Select Case dlg.Kind
+                            Case 0 : _fw.AddRule(dlg.ProgramPath, inbound, dlg.AllowIt, expires, session)
+                            Case 1 : _fw.AddServiceRule(dlg.ServiceName, inbound, dlg.AllowIt, expires, session)
+                            Case Else : _fw.AddPackageRule(dlg.PackageFamily, inbound, dlg.AllowIt, expires, session)
+                        End Select
+                    Next
+                    _flash = "Rule added"
+                    RefreshAll()
+                Catch ex As Exception
+                    MessageBox.Show(Me, ex.Message, "Could not add rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                End Try
+            End Using
+        End Sub
+
+        Private Sub OnToggleFirewall(sender As Object, e As EventArgs)
+            Try
+                Dim turnOn As Boolean = Not _fw.IsFirewallEnabled()
+                If Not turnOn AndAlso MessageBox.Show(Me, "Turning the firewall off leaves your PC unprotected. Continue?",
+                        "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+                _fw.SetFirewallEnabled(turnOn)
+                UpdateStatus()
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+        End Sub
+
+        ' ---------- import / export ----------
+
+        Private Sub OnExport(sender As Object, e As EventArgs)
+            Using dlg As New SaveFileDialog()
+                dlg.Filter = "Simple Firewall rules (*.json)|*.json"
+                dlg.FileName = "simplefirewall-rules.json"
+                If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
+                Try
+                    Dim n As Integer = _fw.ExportRules(dlg.FileName, _fw.GetRules(False))
+                    MessageBox.Show(Me, $"Exported {n} permanent rule(s).", "Export rules", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Catch ex As Exception
+                    MessageBox.Show(Me, ex.Message, "Export failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                End Try
+            End Using
+        End Sub
+
+        Private Sub OnImport(sender As Object, e As EventArgs)
+            Using dlg As New OpenFileDialog()
+                dlg.Filter = "Simple Firewall rules (*.json)|*.json|All files (*.*)|*.*"
+                If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
+                Try
+                    Dim res As ImportResult = _fw.ImportRules(dlg.FileName)
+                    Dim msg As String = $"Imported {res.Added} rule(s)."
+                    If res.SkippedMissing > 0 Then msg &= vbCrLf & $"{res.SkippedMissing} skipped because the program was not found on this PC."
+                    If res.Failed > 0 Then msg &= vbCrLf & $"{res.Failed} could not be created."
+                    MessageBox.Show(Me, msg, "Import rules", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    _monitor.ResetSeen()
+                    RefreshAll()
+                Catch ex As Exception
+                    MessageBox.Show(Me, ex.Message, "Import failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                End Try
+            End Using
+        End Sub
+
+        ' ---------- temporary-rule expiry ----------
+
+        Private Sub OnExpireTick(sender As Object, e As EventArgs)
+            Try
+                Dim n As Integer = _fw.RemoveExpired(False)
+                If n > 0 Then
+                    _ignored.Clear()
+                    _monitor.ResetSeen()
+                    RefreshKnown()
+                    _flash = $"{n} temporary rule(s) expired"
+                    LoadRules()
+                ElseIf Visible Then
+                    lv.Invalidate()   ' refresh the "time left" column
+                End If
+                _usage.SaveIfDirty()
+            Catch ex As Exception
+                Log.Write("Expiry check failed", ex)
+            End Try
+        End Sub
+
+        ' =====================================================================
+        '  Settings
+        ' =====================================================================
+
+        Private Sub OnSettings(sender As Object, e As EventArgs)
+            Dim startupNow As Boolean = False
+            Try
+                startupNow = StartupManager.IsStartupEnabled()
+            Catch
+            End Try
+
+            Using dlg As New SettingsDialog(startupNow, _settings)
+                If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
+                Try
+                    If dlg.StartWithWindows Then StartupManager.EnableStartup() Else StartupManager.DisableStartup()
+
+                    If dlg.BlockUntilStart Then
+                        StartupManager.EnableBootArm()
+                    Else
+                        StartupManager.DisableBootArm()
+                        _fw.RemoveLockdownRules()
+                    End If
+
+                    _settings.BlockUntilStart = dlg.BlockUntilStart
+                    _settings.Theme = dlg.ThemeIndex
+                    _settings.TrackUsage = dlg.TrackUsage
+                    _settings.MonitorConnections = dlg.MonitorConnections
+                    _settings.PromptTimeoutSeconds = dlg.TimeoutSeconds
+                    _settings.TimeoutAction = dlg.TimeoutAction
+                    _settings.AutoAllowMicrosoft = dlg.AutoAllowMicrosoft
+                    _settings.Save()
+
+                    ApplyTheme()
+                    If _settings.TrackUsage Then _usage.Start() Else _usage.Stop()
+                    UpdateUsagePage()
+                    UpdateMonitorState()
+                    UpdateModeStatus()
+                    _flash = "Settings saved"
+                    ApplyFilter()
+                Catch ex As Exception
+                    MessageBox.Show(Me, ex.Message, "Could not save settings", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                End Try
+            End Using
+        End Sub
+
+        Private Sub UpdateUsagePage()
+            Dim status As String = ""
+            If Not _settings.TrackUsage Then
+                status = "Data usage tracking is off. Turn it on in Settings to record new traffic."
+            ElseIf Not _usage.IsRunning Then
+                status = "Data usage tracking could not start: " & _usage.LastError
+            End If
+            _usagePage.SetTracker(_usage, status)
+        End Sub
+
+        ' =====================================================================
+        '  Monitoring + popup mode
+        ' =====================================================================
+
+        Private Sub UpdateMonitorState()
+            Dim need As Boolean = (cboMode.SelectedIndex > 0) OrElse _settings.MonitorConnections
+            Try
+                If need AndAlso Not _monitor.IsRunning Then _monitor.Start()
+                If Not need AndAlso _monitor.IsRunning Then _monitor.Stop()
+            Catch ex As Exception
+                ShowProblem("Could not change connection monitoring: " & ex.Message)
+            End Try
+            _connections.SetMonitoring(_monitor.IsRunning, _settings.MonitorConnections)
+        End Sub
+
+        Private Sub OnMonitoringToggle(sender As Object, e As EventArgs)
+            _settings.MonitorConnections = Not _settings.MonitorConnections
+            _settings.Save()
+            UpdateMonitorState()
+        End Sub
+
+        Private Sub RestorePopupMode()
+            If _settings.PopupMode < 1 OrElse _settings.PopupMode > 2 Then Return
+            _restoringMode = True
+            Try
+                cboMode.SelectedIndex = _settings.PopupMode
+            Finally
+                _restoringMode = False
+            End Try
+        End Sub
+
+        Private Sub OnModeChanged(sender As Object, e As EventArgs)
+            If _changingMode Then Return
+            Dim newMode As Integer = cboMode.SelectedIndex
+            Try
+                Select Case newMode
+                    Case 0
+                        RestoreOutbound()
+                        _tray.Text = "Simple Firewall - popups off"
+
+                    Case 1
+                        RestoreOutbound()
+                        RefreshKnown()
+                        _monitor.ResetSeen()
+                        _tray.Text = "Simple Firewall - notify mode"
+
+                    Case 2
+                        If Not _restoringMode AndAlso MessageBox.Show(Me,
+                            "Strict mode blocks ALL outgoing connections that don't have an allow rule." & vbCrLf & vbCrLf &
+                            "Your internet may stop working until you allow the apps you use - including " &
+                            "svchost.exe (needed for DNS and Windows services) and your browser. " &
+                            "The first connection attempt of each app will fail; it works after you click Allow." & vbCrLf & vbCrLf &
+                            "Tip: run Notify mode for a while first, so your everyday apps already have rules." & vbCrLf & vbCrLf &
+                            "Continue?", "Enable strict mode", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
+                            SetModeSilently(_lastMode)
+                            Return
+                        End If
+                        RefreshKnown()
+                        If Not _strictActive Then
+                            _prevOutbound = _fw.GetDefaultOutbound()
+                            ' if a previous session crashed in strict mode, don't remember "block" as the original
+                            If _prevOutbound.All(Function(v) v = 0) Then _prevOutbound = New Integer() {1, 1, 1}
+                            _fw.SetDefaultOutboundBlocked(True)
+                            _strictActive = True
+                        End If
+                        _monitor.ResetSeen()
+                        _tray.Text = "Simple Firewall - strict mode"
+                End Select
+                _lastMode = newMode
+                _settings.PopupMode = newMode
+                _settings.Save()
+                UpdateMonitorState()
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Could not change mode", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                SetModeSilently(0)
+                _lastMode = 0
+                UpdateMonitorState()
+            End Try
+            UpdateModeStatus()
+        End Sub
+
+        Private Sub SetModeSilently(index As Integer)
+            _changingMode = True
+            cboMode.SelectedIndex = index
+            _changingMode = False
+            UpdateModeStatus()
+        End Sub
+
+        Private Sub RestoreOutbound()
+            If _strictActive Then
+                _fw.RestoreDefaultOutbound(_prevOutbound)
+                _strictActive = False
+            End If
+        End Sub
+
+        Private Sub OnResetOutbound(sender As Object, e As EventArgs)
+            Try
+                _fw.SetDefaultOutboundBlocked(False)
+                _strictActive = False
+                If cboMode.SelectedIndex = 2 Then
+                    SetModeSilently(1)
+                    _lastMode = 1
+                    _tray.Text = "Simple Firewall - notify mode"
+                End If
+                MessageBox.Show(Me, "Default outbound action is now Allow on all profiles.", "Simple Firewall",
+                                MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+        End Sub
+
+        ' ---------- quick rule from the Connections tab ----------
+
+        Private Sub OnRuleRequested(sender As Object, e As RuleRequestEventArgs)
+            If e.Path.EndsWith("\svchost.exe", StringComparison.OrdinalIgnoreCase) Then
+                If MessageBox.Show(Me, "svchost.exe hosts many Windows services. A rule for it affects all of them." & vbCrLf & vbCrLf & "Continue?",
+                                   "Simple Firewall", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+            End If
+            Try
+                _fw.AddRule(e.Path, e.Inbound, e.Allow)
+                _known.Add(ConnectionMonitor.MakeKey(e.Path, e.Inbound))
+                _flash = $"{Path.GetFileName(e.Path)}: {If(e.Allow, "allowed", "blocked")}"
+                LoadRules()
+            Catch ex As Exception
+                MessageBox.Show(Me, ex.Message, "Could not create rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+        End Sub
+
+        ' ---------- popups (grouped toast) ----------
+
+        ' Called on a thread-pool thread by the monitor
+        Private Sub OnConnectionSeen(sender As Object, info As ConnectionInfo)
+            Try
+                If IsDisposed OrElse Not IsHandleCreated Then Return
+                BeginInvoke(Sub() Enqueue(info))
+            Catch ex As InvalidOperationException
+            End Try
+        End Sub
+
+        Private Sub Enqueue(info As ConnectionInfo)
+            If cboMode.SelectedIndex = 0 Then Return        ' popups are off (the monitor may run only for the history)
+            Dim key As String = info.Key
+            If info.IsCovered(_known) OrElse _ignored.Contains(key) OrElse _pending.Contains(key) Then Return
+            _pending.Add(key)
+
+            ' Microsoft-signed apps: check the signature in the background first, then allow silently or ask
+            If _settings.AutoAllowMicrosoft AndAlso Not info.Inbound Then
+                Task.Run(Sub()
+                             Dim tr As TrustResult = Nothing
+                             Try
+                                 tr = FileTrust.Verify(info.Path)
+                             Catch ex As Exception
+                                 Log.Write("Signature check failed", ex)
+                             End Try
+                             Try
+                                 BeginInvoke(Sub() AfterTrust(info, tr))
+                             Catch ex As InvalidOperationException
+                             End Try
+                         End Sub)
+            Else
+                QueueForToast(info)
+            End If
+        End Sub
+
+        Private Sub AfterTrust(info As ConnectionInfo, tr As TrustResult)
+            If info.IsCovered(_known) OrElse cboMode.SelectedIndex = 0 Then
+                _pending.Remove(info.Key)
+                Return
+            End If
+            If FileTrust.CanAutoAllow(info.Path, tr) Then
+                AutoAllow(info)
+            Else
+                QueueForToast(info)
+            End If
+        End Sub
+
+        ' ---- grouping: requests that arrive within ~1.5 s share one toast; later ones join the open toast ----
+        Private Sub QueueForToast(info As ConnectionInfo)
+            If _toast IsNot Nothing AndAlso Not _toast.IsDisposed Then
+                _toast.AddRequest(info)
+                Return
+            End If
+            _burst.Add(info)
+            If Not _burstTimer.Enabled Then _burstTimer.Start()
+        End Sub
+
+        Private Sub OnBurstTimer(sender As Object, e As EventArgs)
+            _burstTimer.Stop()
+            If _burst.Count = 0 Then Return
+            Dim items As List(Of ConnectionInfo) = _burst.ToList()
+            _burst.Clear()
+
+            If _toast IsNot Nothing AndAlso Not _toast.IsDisposed Then
+                For Each info In items
+                    _toast.AddRequest(info)
+                Next
+                Return
+            End If
+
+            SystemSounds.Asterisk.Play()
+            _toast = New ToastForm(_settings.PromptTimeoutSeconds, _settings.TimeoutAction)
+            AddHandler _toast.Decided, AddressOf OnToastDecided
+            AddHandler _toast.FormClosed, AddressOf OnToastClosed
+            For Each info In items
+                _toast.AddRequest(info)
+            Next
+            _toast.Show()      ' non-modal and without taking the keyboard focus
+        End Sub
+
+        Private Sub OnToastDecided(sender As Object, d As ToastDecision)
+            ApplyDecision(d.Info, d)
+            _pending.Remove(d.Info.Key)
+        End Sub
+
+        Private Sub OnToastClosed(sender As Object, e As FormClosedEventArgs)
+            Dim t = TryCast(sender, ToastForm)
+            If t IsNot Nothing Then
+                For Each info In t.Remaining()      ' closed without an answer = "decide later"
+                    _ignored.Add(info.Key)
+                    _pending.Remove(info.Key)
+                Next
+            End If
+            If Object.ReferenceEquals(t, _toast) Then _toast = Nothing
+        End Sub
+
+        Private Sub ApplyDecision(info As ConnectionInfo, d As ToastDecision)
+            If d.Decision = PromptDecision.Ignore Then
+                _ignored.Add(info.Key)
+                Return
+            End If
+
+            Dim allow As Boolean = (d.Decision = PromptDecision.Allow)
+            Dim duration As RuleDuration = d.Duration
+            If d.TimedOut Then duration = RuleDuration.Hour1   ' automatic decisions expire, so you get asked again
+
+            Dim expires As DateTime? = Nothing
+            Dim session As Boolean = False
+            DurationHelper.Resolve(duration, expires, session)
+
+            Try
+                Dim directions As New List(Of Boolean)
+                directions.Add(info.Inbound)
+                If d.ApplyBoth Then directions.Add(Not info.Inbound)
+
+                For Each inbound In directions
+                    If info.IsStorePackage Then
+                        Try
+                            _fw.AddPackageRule(info.PackageFamily, inbound, allow, expires, session)
+                            _known.Add(ConnectionMonitor.MakePackageKey(info.PackageFamily, inbound))
+                        Catch ex As Exception
+                            Log.Write("Package rule failed, using the path rule only", ex)
+                        End Try
+                        _fw.AddRule(info.Path, inbound, allow, expires, session)
+                        _known.Add(ConnectionMonitor.MakeKey(info.Path, inbound))
+                    ElseIf d.ChosenServices.Count > 0 Then
+                        For Each svc In d.ChosenServices
+                            _fw.AddServiceRule(svc, inbound, allow, expires, session)
+                            _known.Add(ConnectionMonitor.MakeServiceKey(svc, inbound))
+                        Next
+                    Else
+                        _fw.AddRule(info.Path, inbound, allow, expires, session)
+                        _known.Add(ConnectionMonitor.MakeKey(info.Path, inbound))
+                    End If
+                Next
+                _flash = $"{info.DisplayName}: {If(allow, "allowed", "blocked")}{If(d.TimedOut, " (no answer)", "")}"
+                LoadRules()
+            Catch ex As Exception
+                Log.Write("Could not create a rule from the toast", ex)
+                ShowProblem("Could not create rule: " & ex.Message)
+            End Try
+        End Sub
+
+        ' ---- auto-allow Microsoft-signed apps (outgoing only) ----
+        Private Sub AutoAllow(info As ConnectionInfo)
+            Try
+                If info.Services.Count > 0 Then
+                    ' svchost: allow only the services that run in this process
+                    For Each svc In info.Services
+                        _fw.AddServiceRule(svc, False, True)
+                        _known.Add(ConnectionMonitor.MakeServiceKey(svc, False))
+                    Next
+                Else
+                    If info.IsStorePackage Then
+                        Try
+                            _fw.AddPackageRule(info.PackageFamily, False, True)
+                            _known.Add(ConnectionMonitor.MakePackageKey(info.PackageFamily, False))
+                        Catch ex As Exception
+                            Log.Write("Package rule failed during auto-allow", ex)
+                        End Try
+                    End If
+                    _fw.AddRule(info.Path, False, True)
+                    _known.Add(ConnectionMonitor.MakeKey(info.Path, False))
+                End If
+                _autoNames.Add(info.DisplayName)
+                _autoTimer.Stop()
+                _autoTimer.Start()       ' one summary notification after the burst is over
+            Catch ex As Exception
+                Log.Write("Auto-allow failed for " & info.Path, ex)
+                QueueForToast(info)      ' fall back to asking
+                Return
+            End Try
+            _pending.Remove(info.Key)
+        End Sub
+
+        Private Sub OnAutoTimer(sender As Object, e As EventArgs)
+            _autoTimer.Stop()
+            If _autoNames.Count = 0 Then Return
+            Dim names As List(Of String) = _autoNames.Distinct().ToList()
+            _autoNames.Clear()
+            Dim shown As String = String.Join(", ", names.Take(4)) & If(names.Count > 4, $" and {names.Count - 4} more", "")
+            _tray.ShowBalloonTip(4000, "Simple Firewall", $"Allowed {names.Count} Microsoft-signed app(s): {shown}", ToolTipIcon.Info)
+            _flash = $"Auto-allowed {names.Count} Microsoft-signed app(s)"
+            LoadRules()
+        End Sub
+
+    End Class
+End Namespace

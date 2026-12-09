@@ -1,0 +1,215 @@
+Imports System.Diagnostics
+Imports System.Drawing
+Imports System.Windows.Forms
+
+Namespace SimpleFirewall
+
+    Public Class SettingsDialog
+        Inherits Form
+
+        ' results (fields, not properties)
+        Public StartWithWindows As Boolean
+        Public BlockUntilStart As Boolean
+        Public ThemeIndex As Integer
+        Public TrackUsage As Boolean
+        Public MonitorConnections As Boolean
+        Public TimeoutSeconds As Integer
+        Public TimeoutAction As Integer
+        Public AutoAllowMicrosoft As Boolean
+
+        Private ReadOnly chkStartup As New CheckBox()
+        Private ReadOnly chkLockdown As New CheckBox()
+        Private ReadOnly chkTrack As New CheckBox()
+        Private ReadOnly chkMonitor As New CheckBox()
+        Private ReadOnly chkAutoMs As New CheckBox()
+        Private ReadOnly cboTheme As New ComboBox()
+        Private ReadOnly cboTimeout As New ComboBox()
+        Private ReadOnly cboTimeoutAction As New ComboBox()
+
+        Private Shared ReadOnly TimeoutValues As Integer() = New Integer() {0, 15, 30, 60, 120}
+
+        Public Sub New(startupEnabled As Boolean, settings As AppSettings)
+            AutoScaleDimensions = New SizeF(96.0F, 96.0F)
+            AutoScaleMode = AutoScaleMode.Dpi
+            Text = "Settings"
+            Icon = UiTheme.AppIcon()
+            Font = New Font("Segoe UI", 9.0F)
+            Tag = "card"
+            FormBorderStyle = FormBorderStyle.FixedDialog
+            MaximizeBox = False
+            MinimizeBox = False
+            ShowInTaskbar = False
+            StartPosition = FormStartPosition.CenterParent
+            ClientSize = New Size(620, 680)
+
+            ' buttons stay visible at the bottom, the rest scrolls if the screen is small
+            Dim pnlButtons As New Panel() With {.Dock = DockStyle.Bottom, .Height = 62, .Tag = "card"}
+            Dim btnOk As New Button() With {.Text = "Save", .Location = New Point(388, 13), .Width = 100}
+            UiTheme.StyleButton(btnOk, ButtonKind.Primary)
+            Dim btnCancel As New Button() With {.Text = "Cancel", .Location = New Point(496, 13), .Width = 100}
+            UiTheme.StyleButton(btnCancel, ButtonKind.Neutral)
+            Dim btnLog As New Button() With {.Text = "Open log folder", .Location = New Point(20, 13), .Width = 140}
+            UiTheme.StyleButton(btnLog, ButtonKind.Neutral)
+            AddHandler btnLog.Click, Sub()
+                                         Try
+                                             IO.Directory.CreateDirectory(Log.LogFolder())
+                                             Process.Start(New ProcessStartInfo("explorer.exe", Chr(34) & Log.LogFolder() & Chr(34)))
+                                         Catch
+                                         End Try
+                                     End Sub
+            pnlButtons.Controls.AddRange({btnLog, btnOk, btnCancel})
+
+            Dim pnl As New Panel() With {.Dock = DockStyle.Fill, .AutoScroll = True, .Tag = "card"}
+
+            Dim y As Integer = 14
+            pnl.Controls.Add(MakeHeader("General", y))
+            y += 34
+
+            ' ----- start with Windows -----
+            chkStartup.Text = "Start Simple Firewall when I sign in to Windows"
+            chkStartup.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkStartup.AutoSize = True
+            chkStartup.Location = New Point(22, y)
+            chkStartup.Checked = startupEnabled OrElse settings.BlockUntilStart
+            pnl.Controls.Add(chkStartup)
+            pnl.Controls.Add(MakeNote("Runs minimised in the tray with administrator rights (a scheduled task, so no UAC prompt at sign-in).", y + 24, 40))
+            y += 70
+
+            ' ----- theme -----
+            pnl.Controls.Add(MakeLabel("Theme", y))
+            cboTheme.DropDownStyle = ComboBoxStyle.DropDownList
+            cboTheme.Items.AddRange({"Follow Windows", "Light", "Dark"})
+            cboTheme.SelectedIndex = Math.Max(0, Math.Min(2, settings.Theme))
+            cboTheme.Location = New Point(22, y + 22)
+            cboTheme.Width = 200
+            pnl.Controls.Add(cboTheme)
+            y += 62
+
+            ' ----- usage + history -----
+            chkTrack.Text = "Track data usage per app"
+            chkTrack.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkTrack.AutoSize = True
+            chkTrack.Location = New Point(22, y)
+            chkTrack.Checked = settings.TrackUsage
+            pnl.Controls.Add(chkTrack)
+            pnl.Controls.Add(MakeNote("Uses Windows kernel network tracing to count bytes sent and received by each program (Data usage tab).", y + 24, 40))
+            y += 70
+
+            chkMonitor.Text = "Record connection history"
+            chkMonitor.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkMonitor.AutoSize = True
+            chkMonitor.Location = New Point(22, y)
+            chkMonitor.Checked = settings.MonitorConnections
+            pnl.Controls.Add(chkMonitor)
+            pnl.Controls.Add(MakeNote("Turns on Windows connection auditing so every connection appears in the Connections tab. This writes many events to the Security log.", y + 24, 40))
+            y += 76
+
+            ' ----- popups -----
+            pnl.Controls.Add(MakeHeader("Popups", y))
+            y += 34
+            pnl.Controls.Add(MakeLabel("If I don't answer a popup", y))
+            cboTimeout.DropDownStyle = ComboBoxStyle.DropDownList
+            cboTimeout.Items.AddRange({"Wait until I answer", "After 15 seconds", "After 30 seconds", "After 1 minute", "After 2 minutes"})
+            Dim idx As Integer = Array.IndexOf(TimeoutValues, settings.PromptTimeoutSeconds)
+            cboTimeout.SelectedIndex = If(idx < 0, 0, idx)
+            cboTimeout.Location = New Point(22, y + 22)
+            cboTimeout.Width = 200
+            pnl.Controls.Add(cboTimeout)
+
+            cboTimeoutAction.DropDownStyle = ComboBoxStyle.DropDownList
+            cboTimeoutAction.Items.AddRange({"Block for 1 hour", "Allow for 1 hour", "Ask me again later"})
+            cboTimeoutAction.SelectedIndex = Math.Max(0, Math.Min(2, settings.TimeoutAction))
+            cboTimeoutAction.Location = New Point(240, y + 22)
+            cboTimeoutAction.Width = 200
+            pnl.Controls.Add(cboTimeoutAction)
+            y += 66
+
+            chkAutoMs.Text = "Auto-allow outgoing connections of Microsoft-signed apps"
+            chkAutoMs.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkAutoMs.AutoSize = True
+            chkAutoMs.Location = New Point(22, y)
+            chkAutoMs.Checked = settings.AutoAllowMicrosoft
+            pnl.Controls.Add(chkAutoMs)
+            pnl.Controls.Add(MakeNote("The signature is verified first (about a second). Incoming connections and tools that malware often abuses " &
+                                      "(PowerShell, cmd, certutil, rundll32, ...) still ask. Makes Strict mode usable out of the box.", y + 24, 56))
+            y += 88
+
+            ' ----- lockdown -----
+            pnl.Controls.Add(MakeHeader("Protection", y))
+            y += 34
+            chkLockdown.Text = "Block all network traffic until Simple Firewall has started"
+            chkLockdown.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkLockdown.AutoSize = True
+            chkLockdown.Location = New Point(22, y)
+            chkLockdown.Checked = settings.BlockUntilStart
+            AddHandler chkLockdown.CheckedChanged, AddressOf OnLockdownChanged
+            pnl.Controls.Add(chkLockdown)
+            pnl.Controls.Add(MakeNote("Adds two block-everything rules that stay active whenever this app is not running (after boot, after it is closed, at shutdown). " &
+                                  "The app lifts them as soon as it starts. Needs 'Start with Windows'.", y + 24, 56))
+            y += 86
+
+            Dim lblWarn As New Label() With {
+                .Text = "Warning: if the app cannot start (deleted, moved, crashing) you will have no network access. To recover, start the app manually or run in an administrator terminal:" &
+                        vbCrLf & "netsh advfirewall firewall delete rule name=""VBFW Lockdown (Outbound)""" &
+                        vbCrLf & "netsh advfirewall firewall delete rule name=""VBFW Lockdown (Inbound)""",
+                .Tag = "warn", .Location = New Point(42, y), .Size = New Size(540, 92),
+                .Padding = New Padding(8, 6, 8, 6), .Font = New Font("Segoe UI", 8.5F)
+            }
+            pnl.Controls.Add(lblWarn)
+            y += 104
+
+            pnl.Controls.Add(MakeNote("Program used for startup: " & StartupManager.LaunchTarget(), y, 34))
+            y += 44
+
+            AddHandler btnOk.Click, Sub()
+                                        StartWithWindows = chkStartup.Checked
+                                        BlockUntilStart = chkLockdown.Checked
+                                        ThemeIndex = cboTheme.SelectedIndex
+                                        TrackUsage = chkTrack.Checked
+                                        MonitorConnections = chkMonitor.Checked
+                                        TimeoutSeconds = TimeoutValues(cboTimeout.SelectedIndex)
+                                        TimeoutAction = cboTimeoutAction.SelectedIndex
+                                        AutoAllowMicrosoft = chkAutoMs.Checked
+                                        DialogResult = DialogResult.OK
+                                        Close()
+                                    End Sub
+            AddHandler btnCancel.Click, Sub()
+                                            DialogResult = DialogResult.Cancel
+                                            Close()
+                                        End Sub
+            AcceptButton = btnOk
+            CancelButton = btnCancel
+
+            chkStartup.Enabled = Not settings.BlockUntilStart
+            Controls.Add(pnl)
+            Controls.Add(pnlButtons)
+            UiTheme.Apply(Me)
+        End Sub
+
+        Private Shared Function MakeHeader(text As String, y As Integer) As Label
+            Return New Label() With {.Text = text, .Font = New Font("Segoe UI Semibold", 12.0F), .AutoSize = True, .Location = New Point(20, y)}
+        End Function
+
+        Private Shared Function MakeLabel(text As String, y As Integer) As Label
+            Return New Label() With {.Text = text, .AutoSize = True, .Location = New Point(22, y), .Font = New Font("Segoe UI Semibold", 9.0F)}
+        End Function
+
+        Private Shared Function MakeNote(text As String, y As Integer, height As Integer) As Label
+            Return New Label() With {.Text = text, .Tag = "muted", .Location = New Point(42, y), .Size = New Size(540, height), .AutoEllipsis = False}
+        End Function
+
+        Protected Overrides Sub OnShown(e As EventArgs)
+            MyBase.OnShown(e)
+            UiTheme.FitToScreen(Me)
+        End Sub
+
+        Private Sub OnLockdownChanged(sender As Object, e As EventArgs)
+            If chkLockdown.Checked Then
+                chkStartup.Checked = True
+                chkStartup.Enabled = False
+            Else
+                chkStartup.Enabled = True
+            End If
+        End Sub
+    End Class
+End Namespace

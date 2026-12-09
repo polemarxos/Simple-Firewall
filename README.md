@@ -1,1 +1,157 @@
-# Simple-Firewall
+# Simple Firewall
+
+A friendly desktop front-end for the **Windows 11 / Windows 10 firewall**, written in VB.NET (.NET 10, WinForms).
+Allow or block **incoming and outgoing connections per application**, get asked when a new app connects, and see
+what your PC is talking to.
+
+> **Status: early / experimental.** Use it on a test machine or VM first. A wrong rule can cut your network
+> (see [Recovering from a lockout](#recovering-from-a-lockout)). No warranty.
+
+<!-- Add screenshots to docs/screenshots and link them here, e.g.
+![Rules](docs/screenshots/rules.png)
+-->
+
+## Features
+
+- **Rules** - allow or block programs, Windows services and Microsoft Store apps, incoming and/or outgoing.
+  Switch a rule between Allow and Block with one click, enable/disable it, make it temporary
+  (15 minutes, 1 hour, 24 hours, until the app closes), import/export your rules as JSON.
+- **Connection popups** - a non-modal toast appears when an app without a rule connects. Several new apps that
+  appear together are grouped into one toast. Shows the **publisher, Authenticode signature status and SHA-256**
+  of the program, with a VirusTotal lookup link.
+  - *Notify mode*: everything allowed by default, you decide about each new app.
+  - *Strict mode*: outgoing blocked by default, you allow what you need.
+  - Optional **auto-allow of Microsoft-signed apps** (outgoing only; risky tools such as PowerShell are excluded).
+  - Optional timeout with a default action.
+- **Connections tab** - live list of connections with reverse-DNS host names and a saved history (CSV export).
+- **Data usage tab** - bytes downloaded/uploaded per app (last hour, 7 days, 30 days) with charts.
+- **Lockdown** - optionally keep *all* network traffic blocked whenever Simple Firewall is not running
+  (boot, crash, shutdown), using a small Windows service as a guard.
+- **Start with Windows** (minimised to the tray), light / dark / system theme, installer.
+
+## How it works (and what it can't do)
+
+Simple Firewall does **not** filter packets itself. It creates, edits and removes rules in the built-in
+**Windows Defender Firewall** through its COM API, so your rules keep working even when the app is closed.
+
+- Popups are driven by the Windows *Filtering Platform* audit events (event IDs 5156/5157). Windows reports a
+  connection **after** it was allowed or dropped, so the **first connection attempt of a new app is not held**
+  while you decide. In Strict mode it fails and works once you click Allow. Holding a connection needs a signed
+  kernel driver, which this project does not have.
+- Data usage uses ETW kernel network tracing (the `Microsoft.Diagnostics.Tracing.TraceEvent` library).
+- It needs **administrator rights** (the app manifest requests them).
+
+## Requirements
+
+- Windows 10 or 11, **64-bit**
+- Administrator rights
+- To build: [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- To build the installer (optional): [Inno Setup](https://jrsoftware.org/isdl.php) 7 or 6
+
+## Install
+
+**Option 1 - installer.** Download `SimpleFirewall-Setup-x.y.z.exe` from the
+[Releases](../../releases) page. Installing to *Program Files* is required for *Start with Windows* and *Lockdown*.
+
+**Option 2 - standalone exe.** Download the zip from Releases and run `SimpleFirewall.exe`
+(no .NET installation needed). Start with Windows and Lockdown are disabled unless the exe is in
+`C:\Program Files\...` (see [Security notes](#security-notes)).
+
+**Option 3 - build from source.**
+
+```bat
+git clone https://github.com/<your-name>/<your-repo>.git
+cd <your-repo>
+build-installer.bat
+```
+
+`build-installer.bat` publishes a self-contained single-file `publish\SimpleFirewall.exe` and, if Inno Setup is
+installed, builds `installer-output\SimpleFirewall-Setup-x.y.z.exe`. Options: `fd` (framework-dependent) or
+`folder` (not single-file).
+
+To just run it during development (from an **administrator** terminal):
+
+```bat
+dotnet run --project SimpleFirewall
+```
+
+> Windows SmartScreen or your antivirus may warn about the unsigned exe: it is a program that changes firewall
+> rules, registers a service and starts with administrator rights. Review the source and build it yourself if in
+> doubt.
+
+## Quick start
+
+1. Start the app (it asks for administrator rights).
+2. **Rules** tab: *+ Add rule* to block or allow a program, or use the popups:
+3. Set **Connection popups** to *Notify* and use your PC normally. Allow/Block each app when the toast appears.
+   Optionally tick *Auto-allow Microsoft-signed apps* in **Settings**.
+4. When your everyday apps have rules, try *Strict* mode.
+5. Closing the window hides it to the tray. Use the tray icon -> *Exit* to quit.
+
+## Recovering from a lockout
+
+Strict mode and Lockdown can block your network if misconfigured.
+
+- Click **Reset outbound to Allow** in the app, or in an administrator terminal:
+
+  ```bat
+  netsh advfirewall set allprofiles firewallpolicy blockinbound,allowoutbound
+  netsh advfirewall firewall delete rule name="VBFW Lockdown (Outbound)"
+  netsh advfirewall firewall delete rule name="VBFW Lockdown (Inbound)"
+  sc stop SimpleFirewallGuard
+  sc delete SimpleFirewallGuard
+  ```
+
+- Starting the app lifts the lockdown rules immediately.
+
+## Where data is stored
+
+| What | Where |
+|---|---|
+| Settings, connection history, usage data, log | `%AppData%\SimpleFirewall\` (`settings.json`, `connections.csv`, `usage.json`, `app.log`) |
+| Lockdown marker (read by the guard service) | `%ProgramData%\SimpleFirewall\lockdown.on` |
+| Firewall rules | Windows Defender Firewall, group `SimpleFirewall (VB)`; lockdown rules: group `SimpleFirewall Lockdown` |
+
+## Command-line switches
+
+| Switch | Purpose |
+|---|---|
+| `--tray` | start hidden in the tray (used by the sign-in task) |
+| `--service` | run as the lockdown guard service (used by the Service Control Manager) |
+| `--enable-startup` | create the sign-in task (used by the installer) |
+| `--uninstall` | remove task + service + lockdown rules (used by the uninstaller) |
+| `--remove-rules` | delete every rule created by Simple Firewall |
+
+## Security notes
+
+- The program runs elevated and can install a scheduled task and a service. To prevent privilege escalation,
+  those features are only set up when the exe lives in **Program Files** or **Windows** (folders that standard users
+  cannot modify).
+- The Microsoft-signed auto-allow relies on a *valid* Authenticode signature whose certificate names
+  "Microsoft Corporation". Someone who can install their own trusted root certificate could fake that.
+- Please report vulnerabilities privately - see [SECURITY.md](SECURITY.md).
+
+## Project layout
+
+```
+SimpleFirewall/        VB.NET WinForms project
+  FirewallManager.vb     Windows Firewall COM wrapper (rules, lockdown, cache, import/export)
+  ConnectionMonitor.vb   Security-log (5156/5157) watcher for popups and history
+  ToastForm.vb           grouped, non-modal toast
+  FileTrust.vb           signature / publisher / SHA-256 check
+  UsageTracker.vb        ETW data usage
+  GuardService.vb        lockdown guard service
+  StartupManager.vb      sign-in task + guard service installation
+  MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   user interface
+installer/             Inno Setup script
+build-installer.bat    publish + installer build
+```
+
+## Contributing
+
+Issues and pull requests are welcome. When reporting a bug please include your Windows version, how you installed
+the app and the relevant part of `%AppData%\SimpleFirewall\app.log` (Settings -> *Open log folder*).
+
+## License
+
+[MIT](LICENSE). Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

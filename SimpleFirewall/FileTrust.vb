@@ -1,0 +1,177 @@
+Option Strict Off
+
+Imports System.Collections.Concurrent
+Imports System.Diagnostics
+Imports System.IO
+Imports System.Security.Cryptography
+Imports System.Text
+Imports System.Text.Json
+Imports System.Text.RegularExpressions
+Imports System.Threading
+
+Namespace SimpleFirewall
+
+    Public Class TrustResult
+        Public Status As String = "Unknown"      ' Valid, NotSigned, Invalid, Unknown
+        Public RawStatus As String = ""
+        Public Subject As String = ""
+        Public Publisher As String = ""
+        Public IsMicrosoft As Boolean
+        Public Sha256 As String = ""
+        Public Company As String = ""
+        Public Description As String = ""
+        Public Version As String = ""
+    End Class
+
+    ''' <summary>
+    ''' Publisher / Authenticode signature / SHA-256 of a program file.
+    ''' The signature check uses PowerShell's Get-AuthenticodeSignature because it also understands
+    ''' catalog-signed Windows files. Results are cached; Verify() blocks, so call it from a background thread.
+    ''' </summary>
+    Public Module FileTrust
+
+        Private ReadOnly _cache As New ConcurrentDictionary(Of String, Lazy(Of TrustResult))()
+        Private ReadOnly _gate As New SemaphoreSlim(2)
+        Private Const MaxHashBytes As Long = 200L * 1024 * 1024
+
+        ' Microsoft-signed tools that malware commonly abuses: never auto-allowed, always ask.
+        Private ReadOnly Abusable As String() = New String() {
+            "cmd.exe", "powershell.exe", "pwsh.exe", "powershell_ise.exe", "wscript.exe", "cscript.exe", "mshta.exe",
+            "certutil.exe", "bitsadmin.exe", "regsvr32.exe", "rundll32.exe", "msiexec.exe", "installutil.exe",
+            "msbuild.exe", "curl.exe", "wmic.exe", "ftp.exe", "tftp.exe", "netsh.exe", "forfiles.exe", "hh.exe",
+            "odbcconf.exe", "regasm.exe", "regsvcs.exe", "cmstp.exe", "ieexec.exe", "pcalua.exe", "scriptrunner.exe",
+            "syncappvpublishingserver.exe", "wsl.exe", "bash.exe", "ssh.exe", "scp.exe", "sftp.exe", "telnet.exe"}
+
+        Private Function KeyFor(programPath As String) As String
+            Try
+                Dim fi As New FileInfo(programPath)
+                Return programPath.ToLowerInvariant() & "|" & fi.Length & "|" & fi.LastWriteTimeUtc.Ticks
+            Catch
+                Return programPath.ToLowerInvariant()
+            End Try
+        End Function
+
+        ''' <summary>Result if it has already been computed, otherwise Nothing (never blocks).</summary>
+        Public Function TryGetCached(programPath As String) As TrustResult
+            Dim lz As Lazy(Of TrustResult) = Nothing
+            If _cache.TryGetValue(KeyFor(programPath), lz) AndAlso lz.IsValueCreated Then Return lz.Value
+            Return Nothing
+        End Function
+
+        ''' <summary>Company / description / version only (fast, no signature check).</summary>
+        Public Function Quick(programPath As String) As TrustResult
+            Dim res As New TrustResult()
+            ReadVersionInfo(programPath, res)
+            Return res
+        End Function
+
+        ''' <summary>Full check. Blocking (starts PowerShell and hashes the file): call from a background thread.</summary>
+        Public Function Verify(programPath As String) As TrustResult
+            Dim lz As Lazy(Of TrustResult) = _cache.GetOrAdd(KeyFor(programPath),
+                Function(k) New Lazy(Of TrustResult)(Function() DoVerify(programPath)))
+            Return lz.Value
+        End Function
+
+        ''' <summary>Valid Microsoft signature and not one of the abusable tools.</summary>
+        Public Function CanAutoAllow(programPath As String, tr As TrustResult) As Boolean
+            If tr Is Nothing OrElse Not tr.IsMicrosoft Then Return False
+            Dim name As String = Path.GetFileName(programPath).ToLowerInvariant()
+            Return Array.IndexOf(Abusable, name) < 0
+        End Function
+
+        ' ---------- internals ----------
+
+        Private Sub ReadVersionInfo(programPath As String, res As TrustResult)
+            Try
+                Dim vi = FileVersionInfo.GetVersionInfo(programPath)
+                res.Company = If(vi.CompanyName, "")
+                res.Description = If(vi.FileDescription, "")
+                res.Version = If(vi.FileVersion, "")
+            Catch
+            End Try
+        End Sub
+
+        Private Function DoVerify(programPath As String) As TrustResult
+            Dim res As New TrustResult()
+            Try
+                If Not File.Exists(programPath) Then Return res
+                ReadVersionInfo(programPath, res)
+
+                _gate.Wait()
+                Try
+                    CheckSignature(programPath, res)
+                Finally
+                    _gate.Release()
+                End Try
+
+                ComputeHash(programPath, res)
+            Catch ex As Exception
+                Log.Write("File check failed for " & programPath, ex)
+            End Try
+            Return res
+        End Function
+
+        Private Sub CheckSignature(programPath As String, res As TrustResult)
+            Dim script As String =
+                "$ErrorActionPreference='Stop'; " &
+                "$s = Get-AuthenticodeSignature -LiteralPath '" & programPath.Replace("'", "''") & "'; " &
+                "$subj = ''; if ($s.SignerCertificate) { $subj = $s.SignerCertificate.Subject }; " &
+                "@{ Status = [string]$s.Status; Subject = $subj } | ConvertTo-Json -Compress"
+            Dim encoded As String = Convert.ToBase64String(Encoding.Unicode.GetBytes(script))
+            Dim psi As New ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " & encoded) With {
+                .CreateNoWindow = True, .UseShellExecute = False, .RedirectStandardOutput = True, .RedirectStandardError = True
+            }
+            Using p = Process.Start(psi)
+                Dim readTask = p.StandardOutput.ReadToEndAsync()
+                If Not p.WaitForExit(25000) Then
+                    Try
+                        p.Kill()
+                    Catch
+                    End Try
+                    Log.Write("Signature check timed out for " & programPath)
+                    Return
+                End If
+                Dim output As String = readTask.Result.Trim()
+                If output = "" Then Return
+
+                Using doc = JsonDocument.Parse(output)
+                    Dim raw As String = doc.RootElement.GetProperty("Status").GetString()
+                    Dim subject As String = doc.RootElement.GetProperty("Subject").GetString()
+                    res.RawStatus = raw
+                    res.Subject = If(subject, "")
+                    Select Case raw
+                        Case "Valid" : res.Status = "Valid"
+                        Case "NotSigned" : res.Status = "NotSigned"
+                        Case "HashMismatch", "NotTrusted" : res.Status = "Invalid"
+                        Case Else : res.Status = "Unknown"
+                    End Select
+                    res.Publisher = ExtractName(res.Subject)
+                    res.IsMicrosoft = (res.Status = "Valid" AndAlso
+                                       res.Subject.IndexOf("O=Microsoft Corporation", StringComparison.OrdinalIgnoreCase) >= 0)
+                End Using
+            End Using
+        End Sub
+
+        Private Function ExtractName(subject As String) As String
+            If String.IsNullOrEmpty(subject) Then Return ""
+            Dim m = Regex.Match(subject, "CN=(?:""([^""]+)""|([^,]+))")
+            If m.Success Then Return If(m.Groups(1).Success, m.Groups(1).Value, m.Groups(2).Value).Trim()
+            m = Regex.Match(subject, "O=(?:""([^""]+)""|([^,]+))")
+            If m.Success Then Return If(m.Groups(1).Success, m.Groups(1).Value, m.Groups(2).Value).Trim()
+            Return subject
+        End Function
+
+        Private Sub ComputeHash(programPath As String, res As TrustResult)
+            Try
+                If New FileInfo(programPath).Length > MaxHashBytes Then Return
+                Using fs As New FileStream(programPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+                    Using sha = SHA256.Create()
+                        res.Sha256 = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant()
+                    End Using
+                End Using
+            Catch ex As Exception
+                Log.Write("Hashing failed for " & programPath, ex)
+            End Try
+        End Sub
+    End Module
+End Namespace
