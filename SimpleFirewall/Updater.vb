@@ -1,0 +1,293 @@
+Option Strict Off
+
+Imports System.Collections.Generic
+Imports System.Diagnostics
+Imports System.IO
+Imports System.IO.Compression
+Imports System.Net.Http
+Imports System.Reflection
+Imports System.Security.Cryptography
+Imports System.Text.Json
+Imports System.Text.RegularExpressions
+Imports System.Threading.Tasks
+
+Namespace SimpleFirewall
+
+    Public Class UpdateInfo
+        Public Version As Version
+        Public Tag As String = ""
+        Public Notes As String = ""
+        Public PageUrl As String = ""
+        Public IsPrerelease As Boolean
+        Public InstallerUrl As String = ""
+        Public InstallerName As String = ""
+        Public InstallerSha256 As String = ""
+        Public ZipUrl As String = ""
+        Public ZipName As String = ""
+        Public ZipSha256 As String = ""
+        Public SumsUrl As String = ""
+    End Class
+
+    Public Class PreparedUpdate
+        Public Info As UpdateInfo
+        Public FilePath As String
+        Public UseInstaller As Boolean
+        Public Verified As Boolean
+    End Class
+
+    ''' <summary>
+    ''' Checks the GitHub releases of the project and installs a newer version.
+    ''' Safety rules: only https://github.com URLs are downloaded, and the file must match the SHA-256 published
+    ''' with the release (GitHub's asset "digest" or a SHA256SUMS.txt asset) before it is run.
+    ''' </summary>
+    Public Module Updater
+
+        Public Const Repo As String = "polemarxos/Simple-Firewall"
+        Public ReadOnly ReleasesPage As String = "https://github.com/" & Repo & "/releases"
+
+        Private ReadOnly Http As HttpClient = CreateClient()
+
+        Private Function CreateClient() As HttpClient
+            Dim c As New HttpClient()
+            c.Timeout = TimeSpan.FromMinutes(10)
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("SimpleFirewall-Updater/" & CurrentVersion().ToString(3))
+            Return c
+        End Function
+
+        ' ---------- versions ----------
+
+        Private Function Normalize(v As Version) As Version
+            Return New Version(Math.Max(0, v.Major), Math.Max(0, v.Minor), Math.Max(0, v.Build), Math.Max(0, v.Revision))
+        End Function
+
+        Public Function CurrentVersion() As Version
+            Try
+                Return Normalize(Assembly.GetEntryAssembly().GetName().Version)
+            Catch
+                Return New Version(0, 0, 0, 0)
+            End Try
+        End Function
+
+        ' ---------- how this copy was installed ----------
+
+        ''' <summary>True when installed with the setup program (it leaves unins000.exe next to the exe).</summary>
+        Public Function IsInstalledBySetup() As Boolean
+            Try
+                Return File.Exists(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath), "unins000.exe"))
+            Catch
+                Return False
+            End Try
+        End Function
+
+        ''' <summary>"dotnet run" / bin\Debug builds must not replace themselves.</summary>
+        Public Function IsDevBuild() As Boolean
+            Dim p As String = Environment.ProcessPath
+            Return Path.GetFileNameWithoutExtension(p).Equals("dotnet", StringComparison.OrdinalIgnoreCase) _
+                OrElse p.IndexOf("\bin\Debug\", StringComparison.OrdinalIgnoreCase) >= 0 _
+                OrElse p.IndexOf("\bin\Release\", StringComparison.OrdinalIgnoreCase) >= 0
+        End Function
+
+        ' ---------- checking ----------
+
+        Private Function IsGithubUrl(url As String) As Boolean
+            Dim u As Uri = Nothing
+            Return Uri.TryCreate(url, UriKind.Absolute, u) AndAlso u.Scheme = Uri.UriSchemeHttps _
+                AndAlso u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+        End Function
+
+        Private Function GetStr(el As JsonElement, name As String) As String
+            Dim v As JsonElement
+            If el.TryGetProperty(name, v) AndAlso v.ValueKind = JsonValueKind.String Then Return v.GetString()
+            Return ""
+        End Function
+
+        Private Function GetBool(el As JsonElement, name As String) As Boolean
+            Dim v As JsonElement
+            If el.TryGetProperty(name, v) AndAlso (v.ValueKind = JsonValueKind.True) Then Return True
+            Return False
+        End Function
+
+        ''' <summary>Newest published release (pre-releases included), or Nothing. Throws on network errors.</summary>
+        Public Async Function GetLatestAsync() As Task(Of UpdateInfo)
+            Using req As New HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" & Repo & "/releases?per_page=10")
+                req.Headers.Accept.ParseAdd("application/vnd.github+json")
+                Using resp = Await Http.SendAsync(req)
+                    resp.EnsureSuccessStatusCode()
+                    Dim json As String = Await resp.Content.ReadAsStringAsync()
+                    Using doc = JsonDocument.Parse(json)
+                        Dim best As UpdateInfo = Nothing
+                        For Each rel In doc.RootElement.EnumerateArray()
+                            If GetBool(rel, "draft") Then Continue For
+                            Dim info As UpdateInfo = ParseRelease(rel)
+                            If info Is Nothing Then Continue For
+                            If best Is Nothing OrElse info.Version > best.Version Then best = info
+                        Next
+                        Return best
+                    End Using
+                End Using
+            End Using
+        End Function
+
+        Private Function ParseRelease(rel As JsonElement) As UpdateInfo
+            Dim tag As String = GetStr(rel, "tag_name")
+            Dim core As String = tag.TrimStart("v"c, "V"c).Split("-"c)(0)
+            Dim v As Version = Nothing
+            If Not Version.TryParse(core, v) Then Return Nothing
+
+            Dim info As New UpdateInfo With {
+                .Version = Normalize(v), .Tag = tag, .Notes = GetStr(rel, "body"),
+                .PageUrl = GetStr(rel, "html_url"), .IsPrerelease = GetBool(rel, "prerelease")
+            }
+
+            Dim assets As JsonElement
+            If rel.TryGetProperty("assets", assets) AndAlso assets.ValueKind = JsonValueKind.Array Then
+                For Each a In assets.EnumerateArray()
+                    Dim name As String = GetStr(a, "name")
+                    Dim url As String = GetStr(a, "browser_download_url")
+                    If Not IsGithubUrl(url) Then Continue For
+
+                    Dim digest As String = GetStr(a, "digest")          ' "sha256:<hex>" (GitHub adds this to release assets)
+                    Dim sha As String = ""
+                    If digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) Then sha = digest.Substring(7).ToLowerInvariant()
+
+                    If Regex.IsMatch(name, "^SimpleFirewall-Setup.*\.exe$", RegexOptions.IgnoreCase) Then
+                        info.InstallerUrl = url
+                        info.InstallerName = name
+                        info.InstallerSha256 = sha
+                    ElseIf name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) AndAlso name.IndexOf("win-x64", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                        info.ZipUrl = url
+                        info.ZipName = name
+                        info.ZipSha256 = sha
+                    ElseIf name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) Then
+                        info.SumsUrl = url
+                    End If
+                Next
+            End If
+            Return info
+        End Function
+
+        ' ---------- downloading ----------
+
+        Private Async Function LoadChecksumsAsync(info As UpdateInfo) As Task
+            If info.SumsUrl = "" Then Return
+            If info.InstallerSha256 <> "" AndAlso info.ZipSha256 <> "" Then Return
+            Try
+                Dim text As String = Await Http.GetStringAsync(info.SumsUrl)
+                For Each line In text.Split(New Char() {ChrW(10), ChrW(13)}, StringSplitOptions.RemoveEmptyEntries)
+                    Dim m = Regex.Match(line.Trim(), "^([0-9a-fA-F]{64})\s+\*?(.+)$")
+                    If Not m.Success Then Continue For
+                    Dim hash As String = m.Groups(1).Value.ToLowerInvariant()
+                    Dim file As String = m.Groups(2).Value.Trim()
+                    If file.Equals(info.InstallerName, StringComparison.OrdinalIgnoreCase) AndAlso info.InstallerSha256 = "" Then info.InstallerSha256 = hash
+                    If file.Equals(info.ZipName, StringComparison.OrdinalIgnoreCase) AndAlso info.ZipSha256 = "" Then info.ZipSha256 = hash
+                Next
+            Catch ex As Exception
+                Log.Write("Could not read SHA256SUMS.txt", ex)
+            End Try
+        End Function
+
+        Private Async Function DownloadAsync(url As String, destPath As String, onProgress As Action(Of Integer)) As Task
+            If Not IsGithubUrl(url) Then Throw New InvalidOperationException("Refusing to download from " & url)
+            Using req As New HttpRequestMessage(HttpMethod.Get, url)
+                req.Headers.Accept.ParseAdd("application/octet-stream")
+                Using resp = Await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead)
+                    resp.EnsureSuccessStatusCode()
+                    Dim total As Long = If(resp.Content.Headers.ContentLength, 0L)
+                    Using src = Await resp.Content.ReadAsStreamAsync()
+                        Using fs As New FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None)
+                            Dim buf(81919) As Byte
+                            Dim readTotal As Long = 0
+                            Dim n As Integer = Await src.ReadAsync(buf, 0, buf.Length)
+                            While n > 0
+                                Await fs.WriteAsync(buf, 0, n)
+                                readTotal += n
+                                If total > 0 AndAlso onProgress IsNot Nothing Then onProgress(CInt(readTotal * 100L \ total))
+                                n = Await src.ReadAsync(buf, 0, buf.Length)
+                            End While
+                        End Using
+                    End Using
+                End Using
+            End Using
+        End Function
+
+        Private Function Sha256File(path As String) As String
+            Using fs As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Using sha = SHA256.Create()
+                    Return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant()
+                End Using
+            End Using
+        End Function
+
+        Private Function ExtractExe(zipPath As String, outDir As String) As String
+            Using zip = ZipFile.OpenRead(zipPath)
+                For Each entry In zip.Entries
+                    If entry.Name.Equals("SimpleFirewall.exe", StringComparison.OrdinalIgnoreCase) Then
+                        Dim dest As String = Path.Combine(outDir, "SimpleFirewall.new.exe")
+                        entry.ExtractToFile(dest, True)
+                        Return dest
+                    End If
+                Next
+            End Using
+            Throw New InvalidDataException("SimpleFirewall.exe was not found inside " & Path.GetFileName(zipPath))
+        End Function
+
+        ''' <summary>Downloads the right file for this installation and checks its SHA-256 (Verified = True when it matched).</summary>
+        Public Async Function PrepareAsync(info As UpdateInfo, onProgress As Action(Of Integer)) As Task(Of PreparedUpdate)
+            Await LoadChecksumsAsync(info)
+
+            Dim bySetup As Boolean = IsInstalledBySetup()
+            Dim url As String, name As String, expected As String
+            If bySetup AndAlso info.InstallerUrl <> "" Then
+                url = info.InstallerUrl : name = info.InstallerName : expected = info.InstallerSha256
+            ElseIf Not bySetup AndAlso info.ZipUrl <> "" Then
+                url = info.ZipUrl : name = info.ZipName : expected = info.ZipSha256
+            Else
+                Throw New InvalidOperationException("This release has no download that fits how Simple Firewall is installed here. Open the releases page and update manually.")
+            End If
+
+            Dim folder As String = Path.Combine(Path.GetTempPath(), "SimpleFirewall-update")
+            If Directory.Exists(folder) Then
+                Try
+                    Directory.Delete(folder, True)
+                Catch
+                End Try
+            End If
+            Directory.CreateDirectory(folder)
+
+            Dim dest As String = Path.Combine(folder, name)
+            Await DownloadAsync(url, dest, onProgress)
+
+            Dim verified As Boolean = False
+            If expected <> "" Then
+                Dim actual As String = Sha256File(dest)
+                If Not actual.Equals(expected, StringComparison.OrdinalIgnoreCase) Then
+                    File.Delete(dest)
+                    Throw New InvalidDataException("The downloaded file does not match the SHA-256 checksum published with the release. It was deleted.")
+                End If
+                verified = True
+            End If
+
+            Dim result As New PreparedUpdate With {.Info = info, .Verified = verified, .UseInstaller = bySetup}
+            result.FilePath = If(bySetup, dest, ExtractExe(dest, folder))
+            Return result
+        End Function
+
+        ' ---------- applying ----------
+
+        ''' <summary>Starts the installer silently after this program has exited (a short delay lets it quit first).</summary>
+        Public Sub LaunchInstaller(installerPath As String)
+            Dim args As String = "/c ping -n 3 127.0.0.1 >nul & start """" """ & installerPath & """ /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1"
+            Process.Start(New ProcessStartInfo("cmd.exe", args) With {.CreateNoWindow = True, .UseShellExecute = False})
+        End Sub
+
+        ''' <summary>Portable copy: after this program exits, replace the exe with the new one and start it again.</summary>
+        Public Sub LaunchPortableSwap(newExe As String)
+            Dim cur As String = Environment.ProcessPath
+            Dim svc As String = GuardConfig.ServiceName
+            Dim args As String = "/c ping -n 3 127.0.0.1 >nul & sc stop " & svc & " >nul 2>&1 & ping -n 4 127.0.0.1 >nul" &
+                                 " & move /y """ & newExe & """ """ & cur & """ >nul" &
+                                 " & sc start " & svc & " >nul 2>&1 & start """" """ & cur & """ --tray"
+            Process.Start(New ProcessStartInfo("cmd.exe", args) With {.CreateNoWindow = True, .UseShellExecute = False})
+        End Sub
+    End Module
+End Namespace

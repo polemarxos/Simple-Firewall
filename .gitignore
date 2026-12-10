@@ -1,0 +1,32 @@
+# Build output
+bin/
+obj/
+publish/
+installer-output/
+artifacts/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Logs and local data created by the app while testing
+*.log
+connections.csv
+usage.json
+settings.json
+audit-previous.txt
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -129,6 +129,17 @@ Namespace SimpleFirewall
             Return result
         End Function
 
+        ''' <summary>True if a Windows service with this short name is still installed.</summary>
+        Public Function ServiceExists(serviceName As String) As Boolean
+            Try
+                Using k = Registry.LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Services\" & serviceName)
+                    Return k IsNot Nothing
+                End Using
+            Catch
+                Return True   ' when unsure, treat it as existing
+            End Try
+        End Function
+
         ''' <summary>All Win32 services (own/shared process) from the registry.</summary>
         Public Function InstalledServices() As List(Of ServiceEntry)
             Dim list As New List(Of ServiceEntry)

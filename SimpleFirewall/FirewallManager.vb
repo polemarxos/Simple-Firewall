@@ -521,6 +521,35 @@ Namespace SimpleFirewall
             Return names.Count
         End Function
 
+        ''' <summary>
+        ''' Rules whose program file (or Windows service) no longer exists. Rules on drives that are not available
+        ''' right now are skipped, and system rules that share their name with another rule are skipped too
+        ''' (removing by name could hit the wrong one).
+        ''' </summary>
+        Public Function GetMissingAppRules(includeSystemRules As Boolean) As List(Of RuleInfo)
+            Dim all As List(Of RuleInfo) = GetRules(includeSystemRules, True)
+            Dim nameCounts As Dictionary(Of String, Integer) = all.GroupBy(Function(r) r.Name).ToDictionary(Function(g) g.Key, Function(g) g.Count())
+            Dim result As New List(Of RuleInfo)
+
+            For Each r In all
+                Dim missing As Boolean = False
+                If r.Program <> "" Then
+                    If r.Program.Equals("System", StringComparison.OrdinalIgnoreCase) Then Continue For
+                    Dim p As String = Environment.ExpandEnvironmentVariables(r.Program)
+                    If p.Contains("*") OrElse p.Contains("%") Then Continue For
+                    Dim root As String = Path.GetPathRoot(p)
+                    If String.IsNullOrEmpty(root) OrElse Not Directory.Exists(root) Then Continue For   ' drive not available
+                    missing = Not File.Exists(p)
+                ElseIf r.ServiceName <> "" Then
+                    missing = Not AppIdentity.ServiceExists(r.ServiceName)
+                End If
+                If Not missing Then Continue For
+                If Not r.IsOurs AndAlso nameCounts(r.Name) > 1 Then Continue For
+                result.Add(r)
+            Next
+            Return result
+        End Function
+
         ''' <summary>Removes every rule created by this app (used by the uninstaller).</summary>
         Public Function RemoveAllOurRules() As Integer
             Dim names As New List(Of String)

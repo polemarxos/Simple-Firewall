@@ -16,12 +16,17 @@ Namespace SimpleFirewall
         Public TimeoutSeconds As Integer
         Public TimeoutAction As Integer
         Public AutoAllowMicrosoft As Boolean
+        Public AutoCheckUpdates As Boolean
+        Public AutoInstallUpdates As Boolean
+        Public CheckNowRequested As Boolean
 
         Private ReadOnly chkStartup As New CheckBox()
         Private ReadOnly chkLockdown As New CheckBox()
         Private ReadOnly chkTrack As New CheckBox()
         Private ReadOnly chkMonitor As New CheckBox()
         Private ReadOnly chkAutoMs As New CheckBox()
+        Private ReadOnly chkAutoCheck As New CheckBox()
+        Private ReadOnly chkAutoInstall As New CheckBox()
         Private ReadOnly cboTheme As New ComboBox()
         Private ReadOnly cboTimeout As New ComboBox()
         Private ReadOnly cboTimeoutAction As New ComboBox()
@@ -101,7 +106,7 @@ Namespace SimpleFirewall
             chkMonitor.Location = New Point(22, y)
             chkMonitor.Checked = settings.MonitorConnections
             pnl.Controls.Add(chkMonitor)
-            pnl.Controls.Add(MakeNote("Turns on Windows connection auditing so every connection appears in the Connections tab. This writes many events to the Security log.", y + 24, 40))
+            pnl.Controls.Add(MakeNote("Lists new connections in the Connections tab and saves them to connections.csv. Off by default; nothing is saved while it is off.", y + 24, 40))
             y += 76
 
             ' ----- popups -----
@@ -134,6 +139,37 @@ Namespace SimpleFirewall
                                       "(PowerShell, cmd, certutil, rundll32, ...) still ask. Makes Strict mode usable out of the box.", y + 24, 56))
             y += 88
 
+            ' ----- updates -----
+            pnl.Controls.Add(MakeHeader("Updates", y))
+            y += 34
+            chkAutoCheck.Text = "Check for updates automatically"
+            chkAutoCheck.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkAutoCheck.AutoSize = True
+            chkAutoCheck.Location = New Point(22, y)
+            chkAutoCheck.Checked = settings.AutoCheckUpdates
+            pnl.Controls.Add(chkAutoCheck)
+            pnl.Controls.Add(MakeNote("Looks at the GitHub releases of " & Updater.Repo & " at startup and every few hours. You are told when a new version exists.", y + 24, 40))
+            y += 70
+            chkAutoInstall.Text = "Install updates automatically, without asking"
+            chkAutoInstall.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkAutoInstall.AutoSize = True
+            chkAutoInstall.Location = New Point(22, y)
+            chkAutoInstall.Checked = settings.AutoInstallUpdates
+            pnl.Controls.Add(chkAutoInstall)
+            pnl.Controls.Add(MakeNote("Only installs a download whose SHA-256 matches the checksum published with the release. The program restarts to update.", y + 24, 40))
+            y += 70
+            Dim btnCheckNow As New Button() With {.Text = "Check now", .Location = New Point(42, y), .Width = 130}
+            UiTheme.StyleButton(btnCheckNow, ButtonKind.Neutral)
+            AddHandler btnCheckNow.Click, Sub()
+                                              CheckNowRequested = True
+                                              SaveFields()
+                                              DialogResult = DialogResult.OK
+                                              Close()
+                                          End Sub
+            pnl.Controls.Add(btnCheckNow)
+            pnl.Controls.Add(MakeNote("Current version: " & Updater.CurrentVersion().ToString(3), y + 6, 24))
+            y += 58
+
             ' ----- lockdown -----
             pnl.Controls.Add(MakeHeader("Protection", y))
             y += 34
@@ -162,14 +198,7 @@ Namespace SimpleFirewall
             y += 44
 
             AddHandler btnOk.Click, Sub()
-                                        StartWithWindows = chkStartup.Checked
-                                        BlockUntilStart = chkLockdown.Checked
-                                        ThemeIndex = cboTheme.SelectedIndex
-                                        TrackUsage = chkTrack.Checked
-                                        MonitorConnections = chkMonitor.Checked
-                                        TimeoutSeconds = TimeoutValues(cboTimeout.SelectedIndex)
-                                        TimeoutAction = cboTimeoutAction.SelectedIndex
-                                        AutoAllowMicrosoft = chkAutoMs.Checked
+                                        SaveFields()
                                         DialogResult = DialogResult.OK
                                         Close()
                                     End Sub
@@ -184,6 +213,19 @@ Namespace SimpleFirewall
             Controls.Add(pnl)
             Controls.Add(pnlButtons)
             UiTheme.Apply(Me)
+        End Sub
+
+        Private Sub SaveFields()
+            StartWithWindows = chkStartup.Checked
+            BlockUntilStart = chkLockdown.Checked
+            ThemeIndex = cboTheme.SelectedIndex
+            TrackUsage = chkTrack.Checked
+            MonitorConnections = chkMonitor.Checked
+            TimeoutSeconds = TimeoutValues(cboTimeout.SelectedIndex)
+            TimeoutAction = cboTimeoutAction.SelectedIndex
+            AutoAllowMicrosoft = chkAutoMs.Checked
+            AutoCheckUpdates = chkAutoCheck.Checked
+            AutoInstallUpdates = chkAutoInstall.Checked
         End Sub
 
         Private Shared Function MakeHeader(text As String, y As Integer) As Label

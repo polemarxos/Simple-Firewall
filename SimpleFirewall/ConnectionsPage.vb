@@ -49,7 +49,7 @@ Namespace SimpleFirewall
         Private _paused As Boolean
         Private _viewDirty As Boolean
         Private _hostDirty As Boolean
-        Private _recording As Boolean
+        Private _recordingOn As Boolean = False   ' recording is OFF by default
         Private ReadOnly _resolver As New HostResolver()
         Private _writer As StreamWriter
         Private ReadOnly _writeLock As New Object()
@@ -182,17 +182,24 @@ Namespace SimpleFirewall
             lv.Columns(4).Width = Math.Max(160, lv.ClientSize.Width - others)
         End Sub
 
-        ''' <summary>Called by the main window so the button and note reflect the real monitoring state.</summary>
-        Public Sub SetMonitoring(running As Boolean, userEnabled As Boolean)
-            _recording = running
-            btnMonitor.Text = If(userEnabled, "Recording: On", "Recording: Off")
-            UiTheme.StyleButton(btnMonitor, If(userEnabled, ButtonKind.Success, ButtonKind.Neutral))
+        ' Called by the main window: recording on = new connections are listed and saved to connections.csv.
+        Public Sub SetRecording(enabled As Boolean)
+            _recordingOn = enabled
+            btnMonitor.Text = If(enabled, "Recording: On", "Recording: Off")
+            UiTheme.StyleButton(btnMonitor, If(enabled, ButtonKind.Success, ButtonKind.Neutral))
+            If Not enabled Then
+                Dim dropped As LogEntry = Nothing
+                While _incoming.TryDequeue(dropped)
+                End While
+            End If
             UpdateInfo()
         End Sub
 
         Private Sub UpdateInfo()
-            Dim state As String = If(_recording, "Monitoring is running.", "Monitoring is off - turn on ""Recording"" to see new connections.")
-            lblInfo.Text = $"{_view.Count} shown of {_all.Count} entries   |   {state}   |   History is saved to connections.csv"
+            Dim state As String = If(_recordingOn,
+                "Recording is on: new connections are listed and saved to connections.csv.",
+                "Recording is off: nothing new is listed or saved. Turn it on to start recording.")
+            lblInfo.Text = $"{_view.Count} shown of {_all.Count} entries   |   {state}"
         End Sub
 
         ' =====================================================================
@@ -201,6 +208,7 @@ Namespace SimpleFirewall
 
         ''' <summary>Thread-safe: called from the monitor's thread.</summary>
         Public Sub AddEntry(info As ConnectionInfo)
+            If Not _recordingOn Then Return          ' recording off: nothing is listed or written to connections.csv
             If _incoming.Count > 20000 Then Return
             _incoming.Enqueue(New LogEntry With {
                 .Time = info.Time, .Path = info.Path, .Inbound = info.Inbound, .Protocol = info.Protocol,

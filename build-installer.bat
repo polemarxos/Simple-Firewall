@@ -13,7 +13,7 @@ rem      build-installer.bat folder    self-contained, but as a folder of files
 rem
 rem  Results:
 rem      publish\SimpleFirewall.exe                        (the standalone program)
-rem      installer-output\SimpleFirewall-Setup-2.0.0.exe   (if Inno Setup 7 or 6 is installed)
+rem      installer-output\SimpleFirewall-Setup-x.y.z.exe   (if Inno Setup 7 or 6 is installed)
 rem  Inno Setup 7 or 6: https://jrsoftware.org/isdl.php
 rem ======================================================================
 

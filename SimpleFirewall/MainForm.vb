@@ -41,6 +41,11 @@ Namespace SimpleFirewall
         Private _restoringMode As Boolean
 
         Private _exiting As Boolean
+        Private _updating As Boolean
+        Private _updateBusy As Boolean
+        Private _update As UpdateInfo
+        Private ReadOnly _updateTimer As New System.Windows.Forms.Timer() With {.Interval = 20000}
+        Private ReadOnly lblUpdate As New ToolStripStatusLabel()
         Private _startHidden As Boolean
         Private ReadOnly _tray As New NotifyIcon()
         Private ReadOnly _expireTimer As New System.Windows.Forms.Timer() With {.Interval = 30000}
@@ -57,7 +62,6 @@ Namespace SimpleFirewall
         Private ReadOnly btnSettings As New Button()
         ' popup mode
         Private ReadOnly cboMode As New ComboBox()
-        Private ReadOnly btnResetOutbound As New Button()
         ' filters
         Private ReadOnly txtSearch As New TextBox()
         Private ReadOnly cboDirFilter As New ComboBox()
@@ -70,6 +74,7 @@ Namespace SimpleFirewall
         Private ReadOnly btnBlockSel As New Button()
         Private ReadOnly btnToggleSel As New Button()
         Private ReadOnly btnDelete As New Button()
+        Private ReadOnly btnCleanup As New Button()
         Private ReadOnly btnImport As New Button()
         Private ReadOnly btnExport As New Button()
         Private ReadOnly btnRefresh As New Button()
@@ -102,6 +107,7 @@ Namespace SimpleFirewall
             AddHandler _expireTimer.Tick, AddressOf OnExpireTick
             AddHandler _burstTimer.Tick, AddressOf OnBurstTimer
             AddHandler _autoTimer.Tick, AddressOf OnAutoTimer
+            AddHandler _updateTimer.Tick, AddressOf OnUpdateTick
 
             ApplyTheme()
 
@@ -128,6 +134,7 @@ Namespace SimpleFirewall
             If _settings.TrackUsage Then _usage.Start()
             UpdateUsagePage()
             _expireTimer.Start()
+            If _settings.AutoCheckUpdates Then _updateTimer.Start()      ' first check 20 seconds after startup
         End Sub
 
         ' =====================================================================
@@ -143,7 +150,10 @@ Namespace SimpleFirewall
             ' ---------- Status bar ----------
             Dim ss As New StatusStrip() With {.SizingGrip = False}
             lblCount.Text = ""
-            ss.Items.AddRange({lblCount, New ToolStripStatusLabel() With {.Spring = True}, lblModeStatus})
+            lblUpdate.IsLink = True
+            lblUpdate.Visible = False
+            AddHandler lblUpdate.Click, AddressOf OnUpdateLabelClick
+            ss.Items.AddRange({lblCount, New ToolStripStatusLabel() With {.Spring = True}, lblUpdate, lblModeStatus})
 
             ' ---------- Nav ----------
             _nav.SetItems("Rules", "Connections", "Data usage")
@@ -241,7 +251,11 @@ Namespace SimpleFirewall
             AddHandler btnBlockSel.Click, Sub() SetActionForSelected(False)
             AddHandler btnToggleSel.Click, AddressOf OnToggleRule
             AddHandler btnDelete.Click, AddressOf OnDelete
-            flow.Controls.AddRange({btnAllowSel, btnBlockSel, btnToggleSel, btnDelete})
+            btnCleanup.Text = "Remove missing apps"
+            btnCleanup.Width = 170
+            UiTheme.StyleButton(btnCleanup, ButtonKind.Neutral)
+            AddHandler btnCleanup.Click, AddressOf OnRemoveMissing
+            flow.Controls.AddRange({btnAllowSel, btnBlockSel, btnToggleSel, btnDelete, btnCleanup})
 
             Dim flowRight As New FlowLayoutPanel() With {.Dock = DockStyle.Right, .AutoSize = True, .WrapContents = False, .Padding = New Padding(0, 12, 20, 0)}
             btnImport.Text = "Import..."
@@ -301,19 +315,13 @@ Namespace SimpleFirewall
             Dim lblModeTitle As New Label() With {.Text = "Connection popups", .Font = New Font("Segoe UI Semibold", 10.0F), .AutoSize = True, .Location = New Point(20, 13)}
             Dim lblModeSub As New Label() With {.Text = "Get asked before new apps connect", .AutoSize = True, .Location = New Point(21, 36), .Tag = "muted"}
             cboMode.DropDownStyle = ComboBoxStyle.DropDownList
-            cboMode.Items.AddRange({"Off",
-                                    "Notify  -  allow by default, ask about each new app",
+            cboMode.Items.AddRange({"Notify  -  allow by default, ask about each new app",
                                     "Strict  -  block by default, ask about each new app"})
             cboMode.SelectedIndex = 0
             cboMode.Location = New Point(260, 20)
             cboMode.Width = 400
             AddHandler cboMode.SelectedIndexChanged, AddressOf OnModeChanged
-            btnResetOutbound.Text = "Reset outbound to Allow"
-            btnResetOutbound.Location = New Point(676, 16)
-            btnResetOutbound.Width = 190
-            UiTheme.StyleButton(btnResetOutbound, ButtonKind.Neutral)
-            AddHandler btnResetOutbound.Click, AddressOf OnResetOutbound
-            pnlMode.Controls.AddRange({lblModeTitle, lblModeSub, cboMode, btnResetOutbound})
+            pnlMode.Controls.AddRange({lblModeTitle, lblModeSub, cboMode})
 
             _pageRules.Controls.Add(pnlContent)
             _pageRules.Controls.Add(pnlActions)
@@ -345,6 +353,7 @@ Namespace SimpleFirewall
         Private Sub BuildTray()
             Dim menu As New ContextMenuStrip()
             menu.Items.Add("Open Simple Firewall", Nothing, Sub() ShowMainWindow())
+            menu.Items.Add("Check for updates", Nothing, Sub() CheckForUpdates(True))
             menu.Items.Add("Exit", Nothing, Sub()
                                                 _exiting = True
                                                 Close()
@@ -431,7 +440,7 @@ Namespace SimpleFirewall
                 Return
             End If
 
-            If _exiting AndAlso e.CloseReason = CloseReason.UserClosing AndAlso _settings.BlockUntilStart Then
+            If _exiting AndAlso Not _updating AndAlso e.CloseReason = CloseReason.UserClosing AndAlso _settings.BlockUntilStart Then
                 If MessageBox.Show(Me, "Lockdown is enabled: if you exit, ALL network traffic will be blocked until Simple Firewall is started again." &
                                    vbCrLf & vbCrLf & "Exit anyway?", "Exit Simple Firewall",
                                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
@@ -443,6 +452,7 @@ Namespace SimpleFirewall
 
             Try
                 _expireTimer.Stop()
+                _updateTimer.Stop()
                 _burstTimer.Stop()
                 _autoTimer.Stop()
                 If _toast IsNot Nothing AndAlso Not _toast.IsDisposed Then _toast.Close()
@@ -455,8 +465,8 @@ Namespace SimpleFirewall
                 Log.Write("Shutdown cleanup failed", ex)
             End Try
 
-            ' lockdown: keep everything blocked while the app is not running
-            If _settings.BlockUntilStart Then
+            ' lockdown: keep everything blocked while the app is not running (not while updating: the new version starts in seconds)
+            If _settings.BlockUntilStart AndAlso Not _updating Then
                 Try
                     _fw.SetLockdown(True)
                 Catch
@@ -563,11 +573,7 @@ Namespace SimpleFirewall
         End Sub
 
         Private Sub UpdateModeStatus()
-            Dim mode As String = "off"
-            Select Case cboMode.SelectedIndex
-                Case 1 : mode = "notify mode"
-                Case 2 : mode = "strict mode"
-            End Select
+            Dim mode As String = If(cboMode.SelectedIndex = 1, "strict mode", "notify mode")
             lblModeStatus.Text = $"Popups: {mode}   |   Lockdown: {If(_settings.BlockUntilStart, "on", "off")}"
         End Sub
 
@@ -894,6 +900,8 @@ Namespace SimpleFirewall
                     _settings.PromptTimeoutSeconds = dlg.TimeoutSeconds
                     _settings.TimeoutAction = dlg.TimeoutAction
                     _settings.AutoAllowMicrosoft = dlg.AutoAllowMicrosoft
+                    _settings.AutoCheckUpdates = dlg.AutoCheckUpdates
+                    _settings.AutoInstallUpdates = dlg.AutoInstallUpdates
                     _settings.Save()
 
                     ApplyTheme()
@@ -903,6 +911,8 @@ Namespace SimpleFirewall
                     UpdateModeStatus()
                     _flash = "Settings saved"
                     ApplyFilter()
+                    If _settings.AutoCheckUpdates Then _updateTimer.Start() Else _updateTimer.Stop()
+                    If dlg.CheckNowRequested Then CheckForUpdates(True)
                 Catch ex As Exception
                     MessageBox.Show(Me, ex.Message, "Could not save settings", MessageBoxButtons.OK, MessageBoxIcon.Error)
                 End Try
@@ -924,14 +934,14 @@ Namespace SimpleFirewall
         ' =====================================================================
 
         Private Sub UpdateMonitorState()
-            Dim need As Boolean = (cboMode.SelectedIndex > 0) OrElse _settings.MonitorConnections
+            ' popups are always on, so the monitor always runs; "Recording" only decides whether connections are listed and saved
             Try
-                If need AndAlso Not _monitor.IsRunning Then _monitor.Start()
-                If Not need AndAlso _monitor.IsRunning Then _monitor.Stop()
+                If Not _monitor.IsRunning Then _monitor.Start()
             Catch ex As Exception
-                ShowProblem("Could not change connection monitoring: " & ex.Message)
+                Log.Write("Could not start connection monitoring", ex)
+                ShowProblem("Could not start connection monitoring: " & ex.Message)
             End Try
-            _connections.SetMonitoring(_monitor.IsRunning, _settings.MonitorConnections)
+            _connections.SetRecording(_settings.MonitorConnections)
         End Sub
 
         Private Sub OnMonitoringToggle(sender As Object, e As EventArgs)
@@ -940,11 +950,16 @@ Namespace SimpleFirewall
             UpdateMonitorState()
         End Sub
 
+        ' cboMode: index 0 = Notify, index 1 = Strict   (settings: PopupMode 1 = Notify, 2 = Strict)
         Private Sub RestorePopupMode()
-            If _settings.PopupMode < 1 OrElse _settings.PopupMode > 2 Then Return
+            Dim idx As Integer = Math.Max(0, Math.Min(1, _settings.PopupMode - 1))
             _restoringMode = True
             Try
-                cboMode.SelectedIndex = _settings.PopupMode
+                If cboMode.SelectedIndex <> idx Then
+                    cboMode.SelectedIndex = idx          ' raises OnModeChanged
+                Else
+                    OnModeChanged(cboMode, EventArgs.Empty)
+                End If
             Finally
                 _restoringMode = False
             End Try
@@ -954,44 +969,39 @@ Namespace SimpleFirewall
             If _changingMode Then Return
             Dim newMode As Integer = cboMode.SelectedIndex
             Try
-                Select Case newMode
-                    Case 0
-                        RestoreOutbound()
-                        _tray.Text = "Simple Firewall - popups off"
-
-                    Case 1
-                        RestoreOutbound()
-                        RefreshKnown()
-                        _monitor.ResetSeen()
-                        _tray.Text = "Simple Firewall - notify mode"
-
-                    Case 2
-                        If Not _restoringMode AndAlso MessageBox.Show(Me,
-                            "Strict mode blocks ALL outgoing connections that don't have an allow rule." & vbCrLf & vbCrLf &
-                            "Your internet may stop working until you allow the apps you use - including " &
-                            "svchost.exe (needed for DNS and Windows services) and your browser. " &
-                            "The first connection attempt of each app will fail; it works after you click Allow." & vbCrLf & vbCrLf &
-                            "Tip: run Notify mode for a while first, so your everyday apps already have rules." & vbCrLf & vbCrLf &
-                            "Continue?", "Enable strict mode", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
-                            SetModeSilently(_lastMode)
-                            Return
-                        End If
-                        RefreshKnown()
-                        If Not _strictActive Then
-                            _prevOutbound = _fw.GetDefaultOutbound()
-                            ' if a previous session crashed in strict mode, don't remember "block" as the original
-                            If _prevOutbound.All(Function(v) v = 0) Then _prevOutbound = New Integer() {1, 1, 1}
-                            _fw.SetDefaultOutboundBlocked(True)
-                            _strictActive = True
-                        End If
-                        _monitor.ResetSeen()
-                        _tray.Text = "Simple Firewall - strict mode"
-                End Select
+                If newMode = 0 Then
+                    RestoreOutbound()                    ' leaving strict mode: back to the original outbound default
+                    RefreshKnown()
+                    _monitor.ResetSeen()
+                    _tray.Text = "Simple Firewall - notify mode"
+                Else
+                    If Not _restoringMode AndAlso MessageBox.Show(Me,
+                        "Strict mode blocks ALL outgoing connections that don't have an allow rule." & vbCrLf & vbCrLf &
+                        "Your internet may stop working until you allow the apps you use - including " &
+                        "svchost.exe (needed for DNS and Windows services) and your browser. " &
+                        "The first connection attempt of each app will fail; it works after you click Allow." & vbCrLf & vbCrLf &
+                        "Tip: run Notify mode for a while first, so your everyday apps already have rules." & vbCrLf & vbCrLf &
+                        "Continue?", "Enable strict mode", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
+                        SetModeSilently(_lastMode)
+                        Return
+                    End If
+                    RefreshKnown()
+                    If Not _strictActive Then
+                        _prevOutbound = _fw.GetDefaultOutbound()
+                        ' if a previous session crashed in strict mode, don't remember "block" as the original
+                        If _prevOutbound.All(Function(v) v = 0) Then _prevOutbound = New Integer() {1, 1, 1}
+                        _fw.SetDefaultOutboundBlocked(True)
+                        _strictActive = True
+                    End If
+                    _monitor.ResetSeen()
+                    _tray.Text = "Simple Firewall - strict mode"
+                End If
                 _lastMode = newMode
-                _settings.PopupMode = newMode
+                _settings.PopupMode = newMode + 1
                 _settings.Save()
                 UpdateMonitorState()
             Catch ex As Exception
+                Log.Write("Could not change the popup mode", ex)
                 MessageBox.Show(Me, ex.Message, "Could not change mode", MessageBoxButtons.OK, MessageBoxIcon.Error)
                 SetModeSilently(0)
                 _lastMode = 0
@@ -1012,22 +1022,6 @@ Namespace SimpleFirewall
                 _fw.RestoreDefaultOutbound(_prevOutbound)
                 _strictActive = False
             End If
-        End Sub
-
-        Private Sub OnResetOutbound(sender As Object, e As EventArgs)
-            Try
-                _fw.SetDefaultOutboundBlocked(False)
-                _strictActive = False
-                If cboMode.SelectedIndex = 2 Then
-                    SetModeSilently(1)
-                    _lastMode = 1
-                    _tray.Text = "Simple Firewall - notify mode"
-                End If
-                MessageBox.Show(Me, "Default outbound action is now Allow on all profiles.", "Simple Firewall",
-                                MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-            End Try
         End Sub
 
         ' ---------- quick rule from the Connections tab ----------
@@ -1059,7 +1053,6 @@ Namespace SimpleFirewall
         End Sub
 
         Private Sub Enqueue(info As ConnectionInfo)
-            If cboMode.SelectedIndex = 0 Then Return        ' popups are off (the monitor may run only for the history)
             Dim key As String = info.Key
             If info.IsCovered(_known) OrElse _ignored.Contains(key) OrElse _pending.Contains(key) Then Return
             _pending.Add(key)
@@ -1084,7 +1077,7 @@ Namespace SimpleFirewall
         End Sub
 
         Private Sub AfterTrust(info As ConnectionInfo, tr As TrustResult)
-            If info.IsCovered(_known) OrElse cboMode.SelectedIndex = 0 Then
+            If info.IsCovered(_known) Then
                 _pending.Remove(info.Key)
                 Return
             End If
@@ -1233,6 +1226,178 @@ Namespace SimpleFirewall
             _flash = $"Auto-allowed {names.Count} Microsoft-signed app(s)"
             LoadRules()
         End Sub
+
+        ' =====================================================================
+        '  Remove rules of applications that are no longer installed
+        ' =====================================================================
+
+        Private Sub OnRemoveMissing(sender As Object, e As EventArgs)
+            Dim missing As List(Of RuleInfo)
+            Try
+                Cursor = Cursors.WaitCursor
+                missing = _fw.GetMissingAppRules(chkAll.Checked)
+            Catch ex As Exception
+                Log.Write("Searching for missing apps failed", ex)
+                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
+            Finally
+                Cursor = Cursors.Default
+            End Try
+
+            If missing.Count = 0 Then
+                MessageBox.Show(Me, "No rules for applications that are no longer installed were found." &
+                                If(chkAll.Checked, "", vbCrLf & vbCrLf & "(Only rules created by Simple Firewall were checked. Tick ""Include system rules"" to check all rules.)"),
+                                "Remove missing apps", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+
+            Using dlg As New MissingAppsDialog(missing)
+                If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
+                Dim removed As Integer = 0
+                For Each r In dlg.Selected
+                    Try
+                        _fw.RemoveRule(r.Name)
+                        removed += 1
+                    Catch ex As Exception
+                        Log.Write("Could not remove rule " & r.Name, ex)
+                    End Try
+                Next
+                _ignored.Clear()
+                _monitor.ResetSeen()
+                _flash = $"Removed {removed} rule(s) of missing applications"
+                RefreshAll()
+            End Using
+        End Sub
+
+        ' =====================================================================
+        '  Updates (GitHub releases)
+        ' =====================================================================
+
+        Private Sub OnUpdateTick(sender As Object, e As EventArgs)
+            _updateTimer.Interval = 6 * 60 * 60 * 1000       ' then every 6 hours
+            If _settings.AutoCheckUpdates Then CheckForUpdates(False)
+        End Sub
+
+        Private Async Sub CheckForUpdates(manual As Boolean)
+            If _updateBusy Then Return
+            _updateBusy = True
+            Try
+                Dim info As UpdateInfo = Nothing
+                Dim failure As String = ""
+                Try
+                    info = Await Updater.GetLatestAsync()
+                Catch ex As Exception
+                    failure = ex.Message
+                    Log.Write("Update check failed", ex)
+                End Try
+
+                If failure <> "" Then
+                    If manual Then MessageBox.Show(Me, "Could not check for updates:" & vbCrLf & failure, "Updates", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    Return
+                End If
+
+                If info Is Nothing OrElse info.Version <= Updater.CurrentVersion() Then
+                    _update = Nothing
+                    lblUpdate.Visible = False
+                    If manual Then
+                        MessageBox.Show(Me, "You are up to date (version " & Updater.CurrentVersion().ToString(3) & ").", "Updates",
+                                        MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    End If
+                    Return
+                End If
+
+                _update = info
+                lblUpdate.Text = $"Update available: v{info.Version.ToString(3)} - click to install"
+                lblUpdate.Visible = True
+                If _settings.LastNotifiedVersion <> info.Version.ToString() Then
+                    _settings.LastNotifiedVersion = info.Version.ToString()
+                    _settings.Save()
+                    _tray.ShowBalloonTip(6000, "Simple Firewall", $"Version {info.Version.ToString(3)} is available.", ToolTipIcon.Info)
+                End If
+
+                If manual Then
+                    _updateBusy = False
+                    Await InstallUpdateAsync(False)
+                ElseIf _settings.AutoInstallUpdates Then
+                    _updateBusy = False
+                    Await InstallUpdateAsync(True)
+                End If
+            Finally
+                _updateBusy = False
+            End Try
+        End Sub
+
+        Private Async Sub OnUpdateLabelClick(sender As Object, e As EventArgs)
+            If _updateBusy OrElse _update Is Nothing Then Return
+            Await InstallUpdateAsync(False)
+        End Sub
+
+        Private Async Function InstallUpdateAsync(auto As Boolean) As Task
+            Dim info As UpdateInfo = _update
+            If info Is Nothing OrElse _updateBusy Then Return
+            _updateBusy = True
+            Dim label As String = lblUpdate.Text
+            Try
+                If Updater.IsDevBuild() Then
+                    If Not auto AndAlso MessageBox.Show(Me, "This is a development build, which does not update itself. Open the releases page?",
+                                                        "Updates", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
+                        Process.Start(New ProcessStartInfo(If(info.PageUrl <> "", info.PageUrl, Updater.ReleasesPage)) With {.UseShellExecute = True})
+                    End If
+                    Return
+                End If
+
+                If Not auto Then
+                    Dim notes As String = info.Notes.Trim()
+                    If notes.Length > 700 Then notes = notes.Substring(0, 700) & "..."
+                    If MessageBox.Show(Me,
+                        $"Version {info.Version.ToString(3)} is available (you have {Updater.CurrentVersion().ToString(3)})." &
+                        If(notes <> "", vbCrLf & vbCrLf & notes, "") & vbCrLf & vbCrLf &
+                        "Download and install it now? Simple Firewall will restart.",
+                        "Update Simple Firewall", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+                End If
+
+                Dim prepared As PreparedUpdate = Nothing
+                Try
+                    lblUpdate.Text = "Downloading update... 0%"
+                    prepared = Await Updater.PrepareAsync(info, Sub(p) lblUpdate.Text = $"Downloading update... {p}%")
+                Catch ex As Exception
+                    Log.Write("Update download failed", ex)
+                    lblUpdate.Text = label
+                    If auto Then
+                        _tray.ShowBalloonTip(6000, "Simple Firewall", "The update could not be downloaded: " & ex.Message, ToolTipIcon.Warning)
+                    Else
+                        MessageBox.Show(Me, ex.Message, "Update failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    End If
+                    Return
+                End Try
+
+                If Not prepared.Verified Then
+                    lblUpdate.Text = label
+                    If auto Then
+                        _tray.ShowBalloonTip(8000, "Simple Firewall", "An update is available, but this release has no published checksum, so it was not installed automatically. Click the update label to install it manually.", ToolTipIcon.Warning)
+                        Return
+                    End If
+                    If MessageBox.Show(Me, "This release does not publish a SHA-256 checksum, so the download could not be verified." & vbCrLf & vbCrLf & "Install it anyway?",
+                                       "Unverified update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+                End If
+
+                lblUpdate.Text = "Installing update..."
+                Try
+                    _updating = True                    ' exit without the lockdown prompt
+                    If prepared.UseInstaller Then Updater.LaunchInstaller(prepared.FilePath) Else Updater.LaunchPortableSwap(prepared.FilePath)
+                    _exiting = True
+                    Close()
+                Catch ex As Exception
+                    _updating = False
+                    _exiting = False
+                    Log.Write("Starting the update failed", ex)
+                    lblUpdate.Text = label
+                    MessageBox.Show(Me, ex.Message, "Update failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                End Try
+            Finally
+                _updateBusy = False
+            End Try
+        End Function
 
     End Class
 End Namespace

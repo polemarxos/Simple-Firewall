@@ -2,7 +2,9 @@
 ; Build with build-installer.bat (publishes the app into ..\publish first), or open this file in Inno Setup.
 
 #define AppName "Simple Firewall"
-#define AppVersion "2.0.0"
+#ifndef AppVersion
+  #define AppVersion "2.1.0"
+#endif
 #define AppExe "SimpleFirewall.exe"
 
 [Setup]
@@ -44,6 +46,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 Filename: "{app}\{#AppExe}"; Parameters: "--enable-startup"; Flags: shellexec runhidden waituntilterminated; Tasks: startup
 Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall shellexec skipifsilent
+; started by the in-app updater (it passes /UPDATE=1): bring the new version back up in the tray
+Filename: "{app}\{#AppExe}"; Parameters: "--tray"; Flags: nowait shellexec; Check: IsUpdateRun
 
 [UninstallDelete]
 ; created by the app at runtime (TraceEvent native library)
@@ -54,6 +58,21 @@ Type: filesandordirs; Name: "{app}\amd64"
 Filename: "{app}\{#AppExe}"; Parameters: "--uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "SfwUninstall"
 
 [Code]
+function IsUpdateRun: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
+
+// the lockdown guard service runs SimpleFirewall.exe, so it must be stopped before the file is replaced
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\sc.exe'), 'stop SimpleFirewallGuard', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(2500);
+  Result := '';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;

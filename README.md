@@ -15,19 +15,23 @@ what your PC is talking to.
 
 - **Rules** - allow or block programs, Windows services and Microsoft Store apps, incoming and/or outgoing.
   Switch a rule between Allow and Block with one click, enable/disable it, make it temporary
-  (15 minutes, 1 hour, 24 hours, until the app closes), import/export your rules as JSON.
+  (15 minutes, 1 hour, 24 hours, until the app closes), import/export your rules as JSON, and
+  **remove the rules of applications that are no longer installed** ("Remove missing apps").
 - **Connection popups** - a non-modal toast appears when an app without a rule connects. Several new apps that
   appear together are grouped into one toast. Shows the **publisher, Authenticode signature status and SHA-256**
   of the program, with a VirusTotal lookup link.
-  - *Notify mode*: everything allowed by default, you decide about each new app.
+  - *Notify mode* (default): everything allowed by default, you decide about each new app.
   - *Strict mode*: outgoing blocked by default, you allow what you need.
   - Optional **auto-allow of Microsoft-signed apps** (outgoing only; risky tools such as PowerShell are excluded).
   - Optional timeout with a default action.
 - **Connections tab** - live list of connections with reverse-DNS host names and a saved history (CSV export).
+  Recording is **off by default**; while it is off nothing is listed or written to `connections.csv`.
 - **Data usage tab** - bytes downloaded/uploaded per app (last hour, 7 days, 30 days) with charts.
 - **Lockdown** - optionally keep *all* network traffic blocked whenever Simple Firewall is not running
   (boot, crash, shutdown), using a small Windows service as a guard.
 - **Start with Windows** (minimised to the tray), light / dark / system theme, installer.
+- **Updates** - checks the GitHub releases of this repository and can install new versions
+  (see [Updates](#updates)).
 
 ## How it works (and what it can't do)
 
@@ -61,7 +65,7 @@ Simple Firewall does **not** filter packets itself. It creates, edits and remove
 
 ```bat
 git clone https://github.com/polemarxos/Simple-Firewall.git
-cd <your-repo>
+cd Simple-Firewall
 build-installer.bat
 ```
 
@@ -83,16 +87,36 @@ dotnet run --project SimpleFirewall
 
 1. Start the app (it asks for administrator rights).
 2. **Rules** tab: *+ Add rule* to block or allow a program, or use the popups:
-3. Set **Connection popups** to *Notify* and use your PC normally. Allow/Block each app when the toast appears.
+3. Leave **Connection popups** on *Notify* and use your PC normally. Allow/Block each app when the toast appears.
    Optionally tick *Auto-allow Microsoft-signed apps* in **Settings**.
 4. When your everyday apps have rules, try *Strict* mode.
 5. Closing the window hides it to the tray. Use the tray icon -> *Exit* to quit.
+
+## Updates
+
+Simple Firewall checks the [Releases](https://github.com/polemarxos/Simple-Firewall/releases) of this repository
+20 seconds after it starts and then every 6 hours (Settings -> *Updates*, or tray icon -> *Check for updates*).
+When a newer version exists, a link appears in the status bar.
+
+- **Installed with the setup program:** the setup is downloaded and run silently, then the app restarts.
+- **Standalone exe:** the new exe is downloaded and swapped in after the app closes, then it restarts.
+- **Verification:** only `https://github.com` downloads are accepted and the file must match the SHA-256 published
+  with the release (GitHub's asset digest or `SHA256SUMS.txt`). Without a published checksum the update is never
+  installed automatically; you are asked first.
+- **Install without asking** is optional (Settings) and off by default.
+- Development builds (`dotnet run`) never replace themselves.
+
+### Publishing a release (maintainers)
+
+Push a tag such as `v2.1.1`. The workflow builds the standalone zip and the installer, writes `SHA256SUMS.txt` and
+attaches all three to the GitHub release. The tag is used as the program version, so it must be higher than the
+previous one. Pre-releases are offered to users too.
 
 ## Recovering from a lockout
 
 Strict mode and Lockdown can block your network if misconfigured.
 
-- Click **Reset outbound to Allow** in the app, or in an administrator terminal:
+- Switch **Connection popups** back to *Notify* (it restores the original outbound default), or in an administrator terminal:
 
   ```bat
   netsh advfirewall set allprofiles firewallpolicy blockinbound,allowoutbound

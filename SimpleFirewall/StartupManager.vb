@@ -123,7 +123,12 @@ Namespace SimpleFirewall
 
         ''' <summary>Called at startup when lockdown is enabled: reinstalls the guard if it is missing.</summary>
         Public Sub EnsureGuardInstalled()
-            If Not IsGuardInstalled() OrElse Not GuardConfig.LockdownEnabled() Then EnableBootArm()
+            If Not IsGuardInstalled() OrElse Not GuardConfig.LockdownEnabled() Then
+                EnableBootArm()
+            Else
+                Dim output As String = ""
+                RunTool("sc.exe", "start " & GuardConfig.ServiceName, output)   ' it was stopped by an update; harmless if already running
+            End If
         End Sub
 
         ''' <summary>Full path of the program the tasks will launch (shown to the user).</summary>
