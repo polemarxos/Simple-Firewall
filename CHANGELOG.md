@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.1 - security hardening
+
+- All Windows tools we start (`sc`, `schtasks`, `auditpol`, `icacls`, `tasklist`, `powershell`, `cmd`, `explorer`, `wevtutil`) are run by full System32 path with System32 as working directory, and every DLL import looks only in System32
+- Settings, the lockdown marker, the audit baseline and update downloads moved to `%ProgramData%\SimpleFirewall`, which only SYSTEM and Administrators can change (old user-writable settings are migrated, with auto-allow and auto-install reset to off)
+- The guard service now looks for the real app process instead of a named mutex that any program could create
+- `KernelTraceControl.dll` next to the exe must match the embedded copy (or carry a Microsoft signature), otherwise it is replaced/refused
+- Update files are checked again right before they are run
+- Process protection: administrators can no longer terminate, inject into or change the permissions of the running process with ordinary tools; DLLs from network shares are refused. (`--no-hardening` turns this off for debugging)
+- Alerts when other programs turn the Windows Firewall off, delete all rules or change rules Simple Firewall manages
+- Supply chain: `packages.lock.json` support with locked restore in CI, Dependabot, least-privilege workflow with a separate release job
+
 ## 2.1.0
 
 - Connection recording is off by default and really stops writing `connections.csv` while it is off

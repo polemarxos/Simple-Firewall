@@ -33,6 +33,7 @@ Namespace SimpleFirewall
         Public FilePath As String
         Public UseInstaller As Boolean
         Public Verified As Boolean
+        Public FileSha256 As String = ""
     End Class
 
     ''' <summary>
@@ -245,7 +246,8 @@ Namespace SimpleFirewall
                 Throw New InvalidOperationException("This release has no download that fits how Simple Firewall is installed here. Open the releases page and update manually.")
             End If
 
-            Dim folder As String = Path.Combine(Path.GetTempPath(), "SimpleFirewall-update")
+            SecureStore.Ensure()      ' downloads go to a folder only administrators can write to
+            Dim folder As String = Path.Combine(SecureStore.Folder(), "update")
             If Directory.Exists(folder) Then
                 Try
                     Directory.Delete(folder, True)
@@ -269,25 +271,43 @@ Namespace SimpleFirewall
 
             Dim result As New PreparedUpdate With {.Info = info, .Verified = verified, .UseInstaller = bySetup}
             result.FilePath = If(bySetup, dest, ExtractExe(dest, folder))
+            result.FileSha256 = Sha256File(result.FilePath)
             Return result
         End Function
 
         ' ---------- applying ----------
 
+        ' Everything is started with full paths (a bare "cmd" / "ping" / "sc" would be searched for in the current
+        ' folder first). "cmd /s /c" removes the outer pair of quotes, so the command inside may contain its own.
+        Private Function StartCmd(inner As String) As Process
+            Dim psi As New ProcessStartInfo(SysPaths.System32("cmd.exe"), "/s /c """ & inner & """") With {
+                .CreateNoWindow = True, .UseShellExecute = False, .WorkingDirectory = Environment.SystemDirectory
+            }
+            Return Process.Start(psi)
+        End Function
+
+        ''' <summary>Checks that the downloaded file is still exactly the one that was verified/approved.</summary>
+        Public Sub Recheck(prepared As PreparedUpdate)
+            If Not File.Exists(prepared.FilePath) OrElse Not Sha256File(prepared.FilePath).Equals(prepared.FileSha256, StringComparison.OrdinalIgnoreCase) Then
+                Throw New InvalidDataException("The downloaded update file changed after it was checked. Nothing was installed.")
+            End If
+        End Sub
+
         ''' <summary>Starts the installer silently after this program has exited (a short delay lets it quit first).</summary>
         Public Sub LaunchInstaller(installerPath As String)
-            Dim args As String = "/c ping -n 3 127.0.0.1 >nul & start """" """ & installerPath & """ /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1"
-            Process.Start(New ProcessStartInfo("cmd.exe", args) With {.CreateNoWindow = True, .UseShellExecute = False})
+            Dim ping As String = """" & SysPaths.System32("ping.exe") & """"
+            StartCmd(ping & " -n 3 127.0.0.1 >nul & start """" """ & installerPath & """ /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1")
         End Sub
 
         ''' <summary>Portable copy: after this program exits, replace the exe with the new one and start it again.</summary>
         Public Sub LaunchPortableSwap(newExe As String)
             Dim cur As String = Environment.ProcessPath
             Dim svc As String = GuardConfig.ServiceName
-            Dim args As String = "/c ping -n 3 127.0.0.1 >nul & sc stop " & svc & " >nul 2>&1 & ping -n 4 127.0.0.1 >nul" &
-                                 " & move /y """ & newExe & """ """ & cur & """ >nul" &
-                                 " & sc start " & svc & " >nul 2>&1 & start """" """ & cur & """ --tray"
-            Process.Start(New ProcessStartInfo("cmd.exe", args) With {.CreateNoWindow = True, .UseShellExecute = False})
+            Dim ping As String = """" & SysPaths.System32("ping.exe") & """"
+            Dim sc As String = """" & SysPaths.System32("sc.exe") & """"
+            StartCmd(ping & " -n 3 127.0.0.1 >nul & " & sc & " stop " & svc & " >nul 2>&1 & " & ping & " -n 4 127.0.0.1 >nul" &
+                     " & move /y """ & newExe & """ """ & cur & """ >nul" &
+                     " & " & sc & " start " & svc & " >nul 2>&1 & start """" """ & cur & """ --tray")
         End Sub
     End Module
 End Namespace

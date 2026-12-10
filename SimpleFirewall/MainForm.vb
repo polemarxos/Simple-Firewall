@@ -41,6 +41,10 @@ Namespace SimpleFirewall
         Private _restoringMode As Boolean
 
         Private _exiting As Boolean
+        Private ReadOnly _fwWatcher As New FirewallWatcher()
+        Private ReadOnly _alerts As New List(Of String)
+        Private ReadOnly _alertTimer As New System.Windows.Forms.Timer() With {.Interval = 2500}
+        Private _alertNeedsRefresh As Boolean
         Private _updating As Boolean
         Private _updateBusy As Boolean
         Private _update As UpdateInfo
@@ -108,6 +112,8 @@ Namespace SimpleFirewall
             AddHandler _burstTimer.Tick, AddressOf OnBurstTimer
             AddHandler _autoTimer.Tick, AddressOf OnAutoTimer
             AddHandler _updateTimer.Tick, AddressOf OnUpdateTick
+            AddHandler _fwWatcher.Changed, AddressOf OnFirewallChanged
+            AddHandler _alertTimer.Tick, AddressOf OnAlertTimer
 
             ApplyTheme()
 
@@ -134,6 +140,7 @@ Namespace SimpleFirewall
             If _settings.TrackUsage Then _usage.Start()
             UpdateUsagePage()
             _expireTimer.Start()
+            StartFirewallWatcher()
             If _settings.AutoCheckUpdates Then _updateTimer.Start()      ' first check 20 seconds after startup
         End Sub
 
@@ -452,6 +459,8 @@ Namespace SimpleFirewall
 
             Try
                 _expireTimer.Stop()
+                _alertTimer.Stop()
+                _fwWatcher.Dispose()
                 _updateTimer.Stop()
                 _burstTimer.Stop()
                 _autoTimer.Stop()
@@ -763,7 +772,7 @@ Namespace SimpleFirewall
             If sel.Count = 0 OrElse sel(0).Program = "" Then Return
             Try
                 Dim p As String = Environment.ExpandEnvironmentVariables(sel(0).Program)
-                If File.Exists(p) Then Process.Start("explorer.exe", "/select,""" & p & """")
+                If File.Exists(p) Then Process.Start(SysPaths.Explorer(), "/select,""" & p & """")
             Catch
             End Try
         End Sub
@@ -902,6 +911,7 @@ Namespace SimpleFirewall
                     _settings.AutoAllowMicrosoft = dlg.AutoAllowMicrosoft
                     _settings.AutoCheckUpdates = dlg.AutoCheckUpdates
                     _settings.AutoInstallUpdates = dlg.AutoInstallUpdates
+                    _settings.AlertOnFirewallChanges = dlg.AlertOnFirewallChanges
                     _settings.Save()
 
                     ApplyTheme()
@@ -912,6 +922,7 @@ Namespace SimpleFirewall
                     _flash = "Settings saved"
                     ApplyFilter()
                     If _settings.AutoCheckUpdates Then _updateTimer.Start() Else _updateTimer.Stop()
+                    If _settings.AlertOnFirewallChanges Then StartFirewallWatcher() Else _fwWatcher.Stop()
                     If dlg.CheckNowRequested Then CheckForUpdates(True)
                 Catch ex As Exception
                     MessageBox.Show(Me, ex.Message, "Could not save settings", MessageBoxButtons.OK, MessageBoxIcon.Error)
@@ -1270,6 +1281,81 @@ Namespace SimpleFirewall
         End Sub
 
         ' =====================================================================
+        '  Tamper alerts: other programs changing the firewall
+        ' =====================================================================
+
+        Private Sub StartFirewallWatcher()
+            If Not _settings.AlertOnFirewallChanges Then Return
+            Try
+                _fwWatcher.Start()
+            Catch ex As Exception
+                Log.Write("Could not watch the firewall log", ex)
+            End Try
+        End Sub
+
+        ' called on a thread-pool thread
+        Private Sub OnFirewallChanged(sender As Object, c As FirewallChange)
+            Try
+                If IsDisposed OrElse Not IsHandleCreated Then Return
+                BeginInvoke(Sub() HandleFirewallChange(c))
+            Catch ex As InvalidOperationException
+            End Try
+        End Sub
+
+        Private Sub HandleFirewallChange(c As FirewallChange)
+            ' changes made through our own code right now (the event may not name the program)
+            If c.ModifyingApplication = "" AndAlso (DateTime.UtcNow - _fw.LastOwnChangeUtc).TotalSeconds < 3 Then Return
+
+            Dim who As String = If(c.ModifyingApplication <> "", Path.GetFileName(c.ModifyingApplication), "another program")
+            Select Case c.EventId
+                Case 2004, 2005, 2006
+                    If c.RuleName.StartsWith("VBFW", StringComparison.OrdinalIgnoreCase) Then
+                        Dim verb As String = If(c.EventId = 2004, "added", If(c.EventId = 2005, "changed", "deleted"))
+                        QueueAlert($"{who} {verb} the rule ""{c.RuleName}"", which Simple Firewall manages.")
+                        _alertNeedsRefresh = True
+                    End If
+                Case 2033
+                    QueueAlert($"{who} deleted ALL Windows Firewall rules.")
+                    _alertNeedsRefresh = True
+                Case Else
+                    ' a setting changed: look at what it is now
+                    Try
+                        If Not _fw.IsFirewallEnabled() Then
+                            QueueAlert($"The Windows Firewall is now OFF (changed by {who}).")
+                        ElseIf _strictActive AndAlso _fw.GetDefaultOutbound().Any(Function(v) v = 1) Then
+                            QueueAlert($"Strict mode is on, but the default outbound action was changed by {who}.")
+                        End If
+                    Catch ex As Exception
+                        Log.Write("Could not check the firewall state after a change", ex)
+                    End Try
+            End Select
+        End Sub
+
+        Private Sub QueueAlert(message As String)
+            _alerts.Add(message)
+            Log.Write("SECURITY ALERT: " & message)
+            _alertTimer.Stop()
+            _alertTimer.Start()        ' one notification for a burst of changes
+        End Sub
+
+        Private Sub OnAlertTimer(sender As Object, e As EventArgs)
+            _alertTimer.Stop()
+            If _alerts.Count = 0 Then Return
+            Dim text As String = If(_alerts.Count = 1, _alerts(0), $"{_alerts.Count} firewall changes by other programs. First: {_alerts(0)}")
+            _alerts.Clear()
+            If text.Length > 250 Then text = text.Substring(0, 247) & "..."
+            _tray.ShowBalloonTip(12000, "Simple Firewall - security alert", text, ToolTipIcon.Warning)
+            _flash = text
+            If _alertNeedsRefresh Then
+                _alertNeedsRefresh = False
+                RefreshFromWindows()
+            Else
+                ApplyFilter()
+            End If
+            UpdateStatus()
+        End Sub
+
+        ' =====================================================================
         '  Updates (GitHub releases)
         ' =====================================================================
 
@@ -1383,6 +1469,7 @@ Namespace SimpleFirewall
 
                 lblUpdate.Text = "Installing update..."
                 Try
+                    Updater.Recheck(prepared)           ' the file must still be exactly the one that was checked
                     _updating = True                    ' exit without the lockdown prompt
                     If prepared.UseInstaller Then Updater.LaunchInstaller(prepared.FilePath) Else Updater.LaunchPortableSwap(prepared.FilePath)
                     _exiting = True

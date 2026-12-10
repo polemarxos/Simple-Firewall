@@ -109,8 +109,8 @@ Namespace SimpleFirewall
         Public Function ServicesForPid(pid As Integer) As List(Of String)
             Dim result As New List(Of String)
             Try
-                Dim psi As New ProcessStartInfo("tasklist.exe", $"/svc /fi ""PID eq {pid}"" /fo csv /nh") With {
-                    .CreateNoWindow = True, .UseShellExecute = False, .RedirectStandardOutput = True
+                Dim psi As New ProcessStartInfo(SysPaths.System32("tasklist.exe"), $"/svc /fi ""PID eq {pid}"" /fo csv /nh") With {
+                    .CreateNoWindow = True, .WorkingDirectory = Environment.SystemDirectory, .UseShellExecute = False, .RedirectStandardOutput = True
                 }
                 Using p = Process.Start(psi)
                     Dim output As String = p.StandardOutput.ReadToEnd()
@@ -171,8 +171,8 @@ Namespace SimpleFirewall
             Try
                 Dim script As String = "Get-AppxPackage | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage } | Select-Object Name,PackageFamilyName | ConvertTo-Json -Compress"
                 Dim encoded As String = Convert.ToBase64String(Encoding.Unicode.GetBytes(script))
-                Dim psi As New ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " & encoded) With {
-                    .CreateNoWindow = True, .UseShellExecute = False, .RedirectStandardOutput = True
+                Dim psi As New ProcessStartInfo(SysPaths.PowerShell(), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " & encoded) With {
+                    .CreateNoWindow = True, .WorkingDirectory = Environment.SystemDirectory, .UseShellExecute = False, .RedirectStandardOutput = True
                 }
                 Using p = Process.Start(psi)
                     Dim output As String = p.StandardOutput.ReadToEnd()

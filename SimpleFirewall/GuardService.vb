@@ -14,12 +14,8 @@ Namespace SimpleFirewall
     Public Module GuardConfig
         Public Const ServiceName As String = "SimpleFirewallGuard"
 
-        Private Function Folder() As String
-            Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SimpleFirewall")
-        End Function
-
         Private Function Marker() As String
-            Return Path.Combine(Folder(), "lockdown.on")
+            Return Path.Combine(SecureStore.Folder(), "lockdown.on")
         End Function
 
         Public Function LockdownEnabled() As Boolean
@@ -32,28 +28,11 @@ Namespace SimpleFirewall
 
         Public Sub SetLockdownEnabled(enabled As Boolean)
             If enabled Then
-                Directory.CreateDirectory(Folder())
-                LockDown(Folder())
+                SecureStore.Ensure()          ' only SYSTEM and Administrators can change this folder
                 File.WriteAllText(Marker(), "1")
             Else
                 If File.Exists(Marker()) Then File.Delete(Marker())
             End If
-        End Sub
-
-        ' Only SYSTEM and Administrators may change the folder; everyone else can only read.
-        Private Sub LockDown(dir As String)
-            Try
-                Dim psi As New ProcessStartInfo("icacls.exe",
-                    $"""{dir}"" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX") With {
-                    .CreateNoWindow = True, .UseShellExecute = False, .RedirectStandardOutput = True, .RedirectStandardError = True
-                }
-                Using p = Process.Start(psi)
-                    p.StandardOutput.ReadToEnd()
-                    p.WaitForExit(10000)
-                End Using
-            Catch ex As Exception
-                Log.Write("Could not restrict the guard folder", ex)
-            End Try
         End Sub
     End Module
 
@@ -93,14 +72,23 @@ Namespace SimpleFirewall
             End Try
         End Sub
 
+        ' Is the window app (not this service) running? A named mutex can be created by any program, so look at the
+        ' real processes instead: same exe file, running in a user session (the service itself is in session 0).
         Private Shared Function AppIsRunning() As Boolean
-            Dim m As Mutex = Nothing
             Try
-                If Mutex.TryOpenExisting("Global\SimpleFirewall_SingleInstance", m) Then
-                    m.Dispose()
-                    Return True
-                End If
-            Catch
+                Dim myPath As String = Path.GetFullPath(Environment.ProcessPath)
+                Dim myId As Integer = Process.GetCurrentProcess().Id
+                For Each p As Process In Process.GetProcessesByName(Path.GetFileNameWithoutExtension(myPath))
+                    Try
+                        If p.Id = myId OrElse p.SessionId = 0 Then Continue For
+                        If String.Equals(Path.GetFullPath(p.MainModule.FileName), myPath, StringComparison.OrdinalIgnoreCase) Then Return True
+                    Catch
+                    Finally
+                        p.Dispose()
+                    End Try
+                Next
+            Catch ex As Exception
+                Log.Write("Guard: could not look for the app process", ex)
             End Try
             Return False
         End Function

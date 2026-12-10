@@ -19,6 +19,7 @@ Namespace SimpleFirewall
         Public AutoCheckUpdates As Boolean
         Public AutoInstallUpdates As Boolean
         Public CheckNowRequested As Boolean
+        Public AlertOnFirewallChanges As Boolean
 
         Private ReadOnly chkStartup As New CheckBox()
         Private ReadOnly chkLockdown As New CheckBox()
@@ -26,6 +27,7 @@ Namespace SimpleFirewall
         Private ReadOnly chkMonitor As New CheckBox()
         Private ReadOnly chkAutoMs As New CheckBox()
         Private ReadOnly chkAutoCheck As New CheckBox()
+        Private ReadOnly chkAlerts As New CheckBox()
         Private ReadOnly chkAutoInstall As New CheckBox()
         Private ReadOnly cboTheme As New ComboBox()
         Private ReadOnly cboTimeout As New ComboBox()
@@ -58,7 +60,7 @@ Namespace SimpleFirewall
             AddHandler btnLog.Click, Sub()
                                          Try
                                              IO.Directory.CreateDirectory(Log.LogFolder())
-                                             Process.Start(New ProcessStartInfo("explorer.exe", Chr(34) & Log.LogFolder() & Chr(34)))
+                                             Process.Start(New ProcessStartInfo(SysPaths.Explorer(), Chr(34) & Log.LogFolder() & Chr(34)))
                                          Catch
                                          End Try
                                      End Sub
@@ -194,6 +196,15 @@ Namespace SimpleFirewall
             pnl.Controls.Add(lblWarn)
             y += 104
 
+            chkAlerts.Text = "Alert me when other programs change firewall rules or settings"
+            chkAlerts.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkAlerts.AutoSize = True
+            chkAlerts.Location = New Point(22, y)
+            chkAlerts.Checked = settings.AlertOnFirewallChanges
+            pnl.Controls.Add(chkAlerts)
+            pnl.Controls.Add(MakeNote("Watches the Windows Firewall log. You are warned if something else turns the firewall off, deletes all rules, or edits rules that Simple Firewall manages.", y + 24, 40))
+            y += 76
+
             pnl.Controls.Add(MakeNote("Program used for startup: " & StartupManager.LaunchTarget(), y, 34))
             y += 44
 
@@ -226,6 +237,7 @@ Namespace SimpleFirewall
             AutoAllowMicrosoft = chkAutoMs.Checked
             AutoCheckUpdates = chkAutoCheck.Checked
             AutoInstallUpdates = chkAutoInstall.Checked
+            AlertOnFirewallChanges = chkAlerts.Checked
         End Sub
 
         Private Shared Function MakeHeader(text As String, y As Integer) As Label

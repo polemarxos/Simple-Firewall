@@ -1,7 +1,11 @@
 Imports System.Linq
+Imports System.Runtime.InteropServices
 Imports System.ServiceProcess
 Imports System.Threading
 Imports System.Windows.Forms
+
+' every DllImport / Declare of this program looks only in the Windows system folder
+<Assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)>
 
 Namespace SimpleFirewall
     Public Module Program
@@ -18,6 +22,7 @@ Namespace SimpleFirewall
 
             ' ---- the lockdown guard service (started by the Service Control Manager) ----
             If hasArg("--service") Then
+                If Not hasArg("--no-hardening") Then ProcessHardening.Apply()
                 ServiceBase.Run(New GuardService())
                 Return
             End If
@@ -77,6 +82,8 @@ Namespace SimpleFirewall
                     End If
                     Return
                 End If
+
+                If Not hasArg("--no-hardening") Then ProcessHardening.Apply()
 
                 ' The app is running again, so lift the lockdown immediately.
                 Try

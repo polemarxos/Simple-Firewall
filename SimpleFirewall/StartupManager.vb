@@ -184,7 +184,8 @@ Namespace SimpleFirewall
                 "</Task>"
             }
 
-            Dim tmp = Path.Combine(Path.GetTempPath(), "sfw_" & Guid.NewGuid().ToString("N") & ".xml")
+            SecureStore.Ensure()      ' the task definition is read by schtasks with administrator rights: keep it where only administrators can write
+            Dim tmp = Path.Combine(SecureStore.Folder(), "sfw_" & Guid.NewGuid().ToString("N") & ".xml")
             Try
                 File.WriteAllText(tmp, String.Join(vbCrLf, lines), Encoding.Unicode) ' schtasks wants UTF-16
                 Dim output As String = ""
@@ -204,7 +205,8 @@ Namespace SimpleFirewall
         End Sub
 
         Private Function RunTool(fileName As String, args As String, ByRef output As String) As Integer
-            Dim psi As New ProcessStartInfo(fileName, args) With {
+            Dim psi As New ProcessStartInfo(SysPaths.System32(fileName), args) With {
+                .WorkingDirectory = Environment.SystemDirectory,
                 .CreateNoWindow = True,
                 .UseShellExecute = False,
                 .RedirectStandardOutput = True,

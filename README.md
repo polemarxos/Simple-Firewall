@@ -108,6 +108,10 @@ When a newer version exists, a link appears in the status bar.
 
 ### Publishing a release (maintainers)
 
+Pin the NuGet package versions once: `dotnet restore SimpleFirewall/SimpleFirewall.vbproj -r win-x64`, then commit the
+generated `SimpleFirewall/packages.lock.json`. CI then restores in locked mode (delete the file if you want to
+update packages; Dependabot proposes updates).
+
 Push a tag such as `v2.1.1`. The workflow builds the standalone zip and the installer, writes `SHA256SUMS.txt` and
 attaches all three to the GitHub release. The tag is used as the program version, so it must be higher than the
 previous one. Pre-releases are offered to users too.
@@ -147,6 +151,13 @@ Strict mode and Lockdown can block your network if misconfigured.
 | `--remove-rules` | delete every rule created by Simple Firewall |
 
 ## Security notes
+
+See [SECURITY.md](SECURITY.md) for what is and is not protected.
+
+- Settings and downloaded updates are stored in `%ProgramData%\SimpleFirewall` (administrators only).
+- Other programs that turn the firewall off or change our rules trigger a warning (Settings -> *Alert me when...*).
+- The running process is protected against ordinary termination/injection by administrators (use the tray menu
+  -> *Exit*, or Task Manager). Start with `--no-hardening` when debugging.
 
 - The program runs elevated and can install a scheduled task and a service. To prevent privilege escalation,
   those features are only set up when the exe lives in **Program Files** or **Windows** (folders that standard users

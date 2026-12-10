@@ -279,12 +279,13 @@ Namespace SimpleFirewall
         Private _prevAudit As Integer = -1   ' 0 none, 1 success, 2 failure, 3 both, -1 unknown
 
         Private Shared Function BaselineFile() As String
-            Return Path.Combine(AppSettings.DataFolder(), "audit-previous.txt")
+            Return Path.Combine(SecureStore.Folder(), "audit-previous.txt")
         End Function
 
         ' Reads the current setting with "auditpol /backup" (numeric, so it works in every Windows language).
         Private Shared Function ReadAuditSetting() As Integer
-            Dim tmp As String = Path.Combine(Path.GetTempPath(), "sfw_audit_" & Guid.NewGuid().ToString("N") & ".csv")
+            SecureStore.Ensure()
+            Dim tmp As String = Path.Combine(SecureStore.Folder(), "sfw_audit_" & Guid.NewGuid().ToString("N") & ".csv")
             Try
                 Dim output As String = ""
                 RunAuditPol($"/backup /file:""{tmp}""", output)
@@ -316,7 +317,7 @@ Namespace SimpleFirewall
                 Else
                     _prevAudit = ReadAuditSetting()
                     If _prevAudit >= 0 Then
-                        Directory.CreateDirectory(AppSettings.DataFolder())
+                        SecureStore.Ensure()
                         File.WriteAllText(f, _prevAudit.ToString())
                     End If
                 End If
@@ -336,8 +337,8 @@ Namespace SimpleFirewall
         End Sub
 
         Private Shared Function RunAuditPol(args As String, ByRef output As String) As Integer
-            Dim psi As New ProcessStartInfo("auditpol.exe", args) With {
-                .CreateNoWindow = True,
+            Dim psi As New ProcessStartInfo(SysPaths.System32("auditpol.exe"), args) With {
+                .CreateNoWindow = True, .WorkingDirectory = Environment.SystemDirectory,
                 .UseShellExecute = False,
                 .RedirectStandardOutput = True,
                 .RedirectStandardError = True

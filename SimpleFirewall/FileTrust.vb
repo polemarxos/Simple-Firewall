@@ -118,8 +118,8 @@ Namespace SimpleFirewall
                 "$subj = ''; if ($s.SignerCertificate) { $subj = $s.SignerCertificate.Subject }; " &
                 "@{ Status = [string]$s.Status; Subject = $subj } | ConvertTo-Json -Compress"
             Dim encoded As String = Convert.ToBase64String(Encoding.Unicode.GetBytes(script))
-            Dim psi As New ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " & encoded) With {
-                .CreateNoWindow = True, .UseShellExecute = False, .RedirectStandardOutput = True, .RedirectStandardError = True
+            Dim psi As New ProcessStartInfo(SysPaths.PowerShell(), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " & encoded) With {
+                .CreateNoWindow = True, .WorkingDirectory = Environment.SystemDirectory, .UseShellExecute = False, .RedirectStandardOutput = True, .RedirectStandardError = True
             }
             Using p = Process.Start(psi)
                 Dim readTask = p.StandardOutput.ReadToEndAsync()

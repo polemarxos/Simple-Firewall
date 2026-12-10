@@ -163,7 +163,11 @@ Namespace SimpleFirewall
         Public Sub InvalidateCache()
             _cacheOurs = Nothing
             _cacheAll = Nothing
+            LastOwnChangeUtc = DateTime.UtcNow
         End Sub
+
+        ''' <summary>When this manager last changed (or was asked to re-read) the rules - used to recognise our own changes.</summary>
+        Public LastOwnChangeUtc As DateTime = DateTime.MinValue
 
         ' =====================================================================
         '  Firewall state / default outbound policy
