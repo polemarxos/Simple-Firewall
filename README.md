@@ -305,7 +305,7 @@ SimpleFirewall/          the app (VB.NET, WinForms)
   MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   the windows
 tests/                   automated tests, run on every build
 installer/               Inno Setup script
-tools/make_icons.py      draws the app and tray icons (Python with cairocffi and Pillow)
+tools/make_icons.py      draws the app and tray icons: python tools/make_icons.py SimpleFirewall (needs cairocffi and Pillow)
 tools/NewSigningKey.cs   creates the release signing key
 docs/                    icon and screenshots used here
 build-installer.bat      local build of the exe and the setup

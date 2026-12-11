@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.4
+
+- New icon: a navy shield with a brick wall and a flame inside it, with simpler drawings for the small tray sizes
+  (and the grey "off" and amber-dot "popup waiting" tray variants)
+
 ## 2.6.3
 
 - Simple Firewall no longer appears in the rules list. Older rules for its own exe (for example one made from a popup
