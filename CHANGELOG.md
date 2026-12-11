@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.1
+
+- First signed release: `SHA256SUMS.txt` now comes with `SHA256SUMS.txt.sig`, signed with the developer's key
+
 ## 2.6.0
 
 - New: *Block risky Windows tools...* blocks internet access for the Windows tools malware likes to use
