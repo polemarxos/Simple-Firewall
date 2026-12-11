@@ -17,7 +17,7 @@ Namespace SimpleFirewall
     ''' </summary>
     Public Module StartupManager
 
-        Public Const LogonTaskName As String = "SimpleFirewall Startup"
+        Public Const LogonTaskName As String = GuardConfig.StartupTaskName
         Private Const LegacyBootTaskName As String = "SimpleFirewall Lockdown at Boot"
 
         ' ---------- safety check ----------
@@ -83,6 +83,33 @@ Namespace SimpleFirewall
         End Function
 
         Public Sub EnableBootArm()
+            InstallGuardService()
+            GuardConfig.SetLockdownEnabled(True)
+            StartGuardService()
+        End Sub
+
+        ''' <summary>Watchdog on: the guard service restarts the app when something other than Exit closes it.</summary>
+        Public Sub EnableWatchdog()
+            InstallGuardService()
+            GuardConfig.SetWatchdogEnabled(True)
+            StartGuardService()
+        End Sub
+
+        Public Sub DisableWatchdog()
+            Try
+                GuardConfig.SetWatchdogEnabled(False)
+            Catch ex As Exception
+                Log.Write("Could not clear the watchdog marker", ex)
+            End Try
+            If Not GuardConfig.LockdownEnabled() Then RemoveGuardService()
+        End Sub
+
+        Private Sub StartGuardService()
+            Dim output As String = ""
+            RunTool("sc.exe", "start " & GuardConfig.ServiceName, output)   ' fails harmlessly if it is already running
+        End Sub
+
+        Private Sub InstallGuardService()
             EnsureSafeLocation()
             Dim cmd As String = "", prefix As String = ""
             GetLaunchCommand(cmd, prefix)
@@ -98,20 +125,23 @@ Namespace SimpleFirewall
             If code = 1073 Then code = RunTool("sc.exe", "config " & common, output)   ' already exists
             If code <> 0 Then Throw New InvalidOperationException("Could not install the guard service: " & output)
 
-            RunTool("sc.exe", $"description {GuardConfig.ServiceName} ""Keeps all network traffic blocked while Simple Firewall is not running.""", output)
+            RunTool("sc.exe", $"description {GuardConfig.ServiceName} ""Keeps network traffic blocked while Simple Firewall is not running (Lockdown) and restarts it if something else closes it.""", output)
             RunTool("sc.exe", $"failure {GuardConfig.ServiceName} reset= 86400 actions= restart/5000/restart/5000/restart/5000", output)
-
-            GuardConfig.SetLockdownEnabled(True)
-            RunTool("sc.exe", "start " & GuardConfig.ServiceName, output)   ' fails harmlessly if it is already running
         End Sub
 
         Public Sub DisableBootArm()
-            Dim output As String = ""
             Try
                 GuardConfig.SetLockdownEnabled(False)
             Catch ex As Exception
                 Log.Write("Could not clear the lockdown marker", ex)
             End Try
+            If Not GuardConfig.WatchdogEnabled() Then RemoveGuardService()
+            DeleteTask(LegacyBootTaskName)
+        End Sub
+
+        ''' <summary>Stops and deletes the guard service (also used by the uninstaller).</summary>
+        Public Sub RemoveGuardService()
+            Dim output As String = ""
             RunTool("sc.exe", "stop " & GuardConfig.ServiceName, output)
             For i As Integer = 1 To 20      ' wait up to ~5 s for the service to stop
                 If RunTool("sc.exe", "query " & GuardConfig.ServiceName, output) <> 0 OrElse output.Contains("STOPPED") Then Exit For
@@ -121,14 +151,10 @@ Namespace SimpleFirewall
             DeleteTask(LegacyBootTaskName)
         End Sub
 
-        ''' <summary>Called at startup when lockdown is enabled: reinstalls the guard if it is missing.</summary>
+        ''' <summary>Called at startup when lockdown or the watchdog is on: reinstalls the guard if it is missing and starts it.</summary>
         Public Sub EnsureGuardInstalled()
-            If Not IsGuardInstalled() OrElse Not GuardConfig.LockdownEnabled() Then
-                EnableBootArm()
-            Else
-                Dim output As String = ""
-                RunTool("sc.exe", "start " & GuardConfig.ServiceName, output)   ' it was stopped by an update; harmless if already running
-            End If
+            If Not IsGuardInstalled() Then InstallGuardService()
+            StartGuardService()      ' it was stopped by an update; harmless if already running
         End Sub
 
         ''' <summary>Full path of the program the tasks will launch (shown to the user).</summary>

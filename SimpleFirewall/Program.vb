@@ -47,7 +47,9 @@ Namespace SimpleFirewall
                     Log.Write("Removing the startup task failed", ex)
                 End Try
                 Try
+                    GuardConfig.SetWatchdogEnabled(False)     ' so the guard can't restart the app during uninstall
                     StartupManager.DisableBootArm()
+                    StartupManager.RemoveGuardService()
                 Catch ex As Exception
                     Log.Write("Removing the guard service failed", ex)
                 End Try

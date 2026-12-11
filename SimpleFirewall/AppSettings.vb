@@ -9,6 +9,7 @@ Namespace SimpleFirewall
     ''' </summary>
     Public Class AppSettings
         Public Property BlockUntilStart As Boolean = False
+        Public Property RestartIfClosed As Boolean = True ' watchdog: the guard service restarts the app if something else closes it
         Public Property PopupMode As Integer = 1            ' 1 = notify, 2 = strict
         Public Property Theme As Integer = 0                ' 0 = follow Windows, 1 = light, 2 = dark
         Public Property TrackUsage As Boolean = True        ' per-app data usage (ETW)

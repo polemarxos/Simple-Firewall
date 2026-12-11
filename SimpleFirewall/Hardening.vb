@@ -97,8 +97,10 @@ Namespace SimpleFirewall
             Dim size As Integer = 0
             Try
                 ' SYSTEM: full access.  Administrators: query, read memory, read the descriptor, wait - nothing else
-                ' (no terminate, no create thread, no virtual-memory write/operation, no suspend, no WRITE_DAC)
-                If ConvertStringSecurityDescriptorToSecurityDescriptorW("D:P(A;;0x1FFFFF;;;SY)(A;;0x121410;;;BA)", 1, sd, size) Then
+                ' (no terminate, no create thread, no virtual-memory write/operation, no suspend, no WRITE_DAC).
+                ' OWNER RIGHTS (OW) gets the same: without it Windows silently lets the process owner (the admin account that
+                ' started us) rewrite this list, grant itself "terminate", and then kill the app.
+                If ConvertStringSecurityDescriptorToSecurityDescriptorW("D:P(A;;0x1FFFFF;;;SY)(A;;0x121410;;;BA)(A;;0x121410;;;OW)", 1, sd, size) Then
                     If Not SetKernelObjectSecurity(GetCurrentProcess(), 4, sd) Then   ' 4 = DACL_SECURITY_INFORMATION
                         Log.Write("SetKernelObjectSecurity failed (Windows error " & Runtime.InteropServices.Marshal.GetLastWin32Error() & ")")
                     End If

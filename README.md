@@ -74,8 +74,16 @@ compares its own exe with the checksum published for that version on GitHub, and
 coming from its own file. If the exe doesn't match the release, or another program runs from the same file location
 and goes online, the rule is removed and you're warned.
 
+Ending Simple Firewall doesn't get an attacker far either. Normal programs can't stop it at all (it runs as
+administrator), and even administrator tools like `taskkill /F` are refused. Tools that use Windows' debug privilege,
+such as Task Manager run as administrator, can still end it; nothing outside a Microsoft-signed antivirus driver can
+prevent that. So if it is closed any way other than *Exit*, a small background service starts it again within a few
+seconds and you're told when it happened (*Restart Simple Firewall if something else closes it* in Settings, on by
+default, needs *Start with Windows*). It gives up after 5 restarts in 10 minutes, so a crash can't loop forever.
+Your rules stay in Windows Firewall the whole time, so they keep working while it restarts.
+
 The tray icon also shows the state at a glance: grey with a red line when the firewall is off, and an amber dot
-while a popup is waiting for you.
+while a popup is waiting for you. Its menu can also turn the firewall off and on.
 
 ### Backups
 
@@ -87,7 +95,7 @@ backups are kept.
 ### Lockdown
 
 Optionally, all traffic stays blocked whenever Simple Firewall isn't running: during boot, after a crash, or while
-shutting down. A small Windows service takes care of this. Lockdown needs *Start with Windows*, which is why that box
+shutting down. The same background service as the restart feature takes care of this. Lockdown needs *Start with Windows*, which is why that box
 is locked on while Lockdown is on.
 
 ### Connections and data usage
@@ -236,7 +244,7 @@ sc delete SimpleFirewallGuard
 | Settings | `%ProgramData%\SimpleFirewall\settings.json` |
 | Rule backups (last 30) | `%ProgramData%\SimpleFirewall\backups\` |
 | Who signed each allowed program | `%ProgramData%\SimpleFirewall\exe-identities.json` |
-| Lockdown marker, update downloads | `%ProgramData%\SimpleFirewall\` |
+| Lockdown and restart switches, update downloads | `%ProgramData%\SimpleFirewall\` |
 | The rules themselves | Windows Defender Firewall, group `SimpleFirewall (VB)` (lockdown: `SimpleFirewall Lockdown`, the app's own rule: `SimpleFirewall Self`) |
 
 Only administrators can change `%ProgramData%\SimpleFirewall`, so a normal program can't tamper with your settings,
@@ -260,8 +268,9 @@ backups or update files.
 - The app runs as administrator and can install a scheduled task and a service. To avoid giving other users a way
   to gain admin rights, those are only set up when the exe is in Program Files or Windows, which normal users can't
   modify.
-- The running process is protected against being killed or injected into by ordinary tools. Use *Exit* in the tray
-  menu to close it, or start it with `--no-hardening` while debugging.
+- The running process is protected against being killed or injected into by ordinary tools, including the trick of
+  an administrator program rewriting the process's permissions first. Use *Exit* in the tray menu to close it, or
+  start it with `--no-hardening` while debugging.
 - Every Windows tool the app starts is called by its full System32 path, and DLLs are only loaded from System32.
 - Signed updates protect against changed release files and against a hijacked build tool. They don't protect
   against someone who takes over the GitHub account, because the signing key is stored there so releases can stay
@@ -297,7 +306,7 @@ SimpleFirewall/          the app (VB.NET, WinForms)
   ExeGuard.vb              watches allowed programs for replaced files
   RuleBackups.vb           backups and restore
   UsageTracker.vb          data usage per program
-  GuardService.vb          the lockdown service
+  GuardService.vb          background service: lockdown and restart-if-closed
   StartupManager.vb        sign-in task and service setup
   Updater.vb               update check, download, checksum, install
   SelfCheck.vb             checks the running exe against the published checksum

@@ -147,14 +147,8 @@ Namespace SimpleFirewall
             EnsureSelfRule()
             StartSelfCheck(15000)
 
-            ' lockdown is on: make sure the guard service is still installed
-            If _settings.BlockUntilStart Then
-                Try
-                    StartupManager.EnsureGuardInstalled()
-                Catch ex As Exception
-                    Log.Write("Guard service check failed", ex)
-                End Try
-            End If
+            ' the guard service (lockdown and/or the watchdog): make sure it is installed and running
+            ApplyGuardSettings()
 
             RefreshAll()
             RestorePopupMode()
@@ -165,6 +159,7 @@ Namespace SimpleFirewall
             _expireTimer.Start()
             StartFirewallWatcher()
             If _settings.AutoCheckUpdates Then _updateTimer.Start()      ' first check 20 seconds after startup
+            ShowWatchdogNotice()
             If Updater.TakeUpdateFailure() Then
                 ' shown a moment later, when the window / tray icon is up
                 Dim t As New System.Windows.Forms.Timer() With {.Interval = 3000}
@@ -406,9 +401,14 @@ Namespace SimpleFirewall
             Return ctx
         End Function
 
+        Private _trayFirewallItem As ToolStripMenuItem
+
         Private Sub BuildTray()
             Dim menu As New ContextMenuStrip()
             menu.Items.Add("Open Simple Firewall", Nothing, Sub() ShowMainWindow())
+            _trayFirewallItem = New ToolStripMenuItem("Turn firewall off", Nothing, Sub() OnToggleFirewall(Nothing, EventArgs.Empty))
+            menu.Items.Add(_trayFirewallItem)
+            menu.Items.Add(New ToolStripSeparator())
             menu.Items.Add("Check for updates", Nothing, Sub() CheckForUpdates(True))
             menu.Items.Add("Exit", Nothing, Sub()
                                                 _exiting = True
@@ -504,6 +504,16 @@ Namespace SimpleFirewall
                     e.Cancel = True
                     Return
                 End If
+            End If
+
+            ' closing on purpose (Exit, update, Windows shutting down): tell the watchdog not to restart us.
+            ' Anything else (Task Manager, taskkill, a crash) leaves no note, so the guard starts the app again.
+            If _exiting OrElse e.CloseReason = CloseReason.WindowsShutDown Then
+                Try
+                    IO.File.WriteAllText(GuardConfig.CleanExitMarker(), DateTime.Now.ToString("o"))
+                Catch ex As Exception
+                    Log.Write("Could not write the clean-exit note", ex)
+                End Try
             End If
 
             Try
@@ -642,6 +652,54 @@ Namespace SimpleFirewall
             End Try
         End Sub
 
+        ' ---------- guard service: lockdown and watchdog ----------
+
+        Private Sub ApplyGuardSettings()
+            Try
+                If _settings.BlockUntilStart AndAlso Not GuardConfig.LockdownEnabled() Then GuardConfig.SetLockdownEnabled(True)
+                Dim wantWatchdog As Boolean = _settings.RestartIfClosed AndAlso Not Updater.IsDevBuild() AndAlso
+                                              StartupManager.IsSafeLocation() AndAlso StartupManager.IsStartupEnabled()
+                If wantWatchdog <> GuardConfig.WatchdogEnabled() Then
+                    If wantWatchdog Then StartupManager.EnableWatchdog() Else StartupManager.DisableWatchdog()
+                End If
+                If _settings.BlockUntilStart OrElse wantWatchdog Then StartupManager.EnsureGuardInstalled()
+            Catch ex As Exception
+                Log.Write("Guard service check failed", ex)
+            End Try
+        End Sub
+
+        ' The watchdog restarted us: something ended the app without Exit (Task Manager, taskkill, a crash). Say so.
+        Private Sub ShowWatchdogNotice()
+            Dim note As String = GuardConfig.RestartedMarker()
+            Try
+                IO.File.Delete(GuardConfig.CleanExitMarker())       ' we are running again: a later disappearance is not on purpose
+            Catch
+            End Try
+            Dim times As String()
+            Try
+                If Not IO.File.Exists(note) Then Return
+                times = IO.File.ReadAllLines(note).Where(Function(l) l.Trim() <> "").ToArray()
+                IO.File.Delete(note)
+            Catch ex As Exception
+                Log.Write("Could not read the watchdog note", ex)
+                Return
+            End Try
+            If times.Length = 0 Then Return
+            Dim last As DateTime
+            Dim whenText As String = If(DateTime.TryParse(times.Last(), Nothing, Globalization.DateTimeStyles.RoundtripKind, last),
+                                        last.ToString("HH:mm") & " on " & last.ToString("d MMM"), "a moment ago")
+            Dim more As String = If(times.Length > 1, $" (this happened {times.Length} times)", "")
+            Log.Write($"SECURITY ALERT: Simple Firewall was closed without Exit and restarted by the guard{more}")
+            Dim t As New System.Windows.Forms.Timer() With {.Interval = 3000}
+            AddHandler t.Tick, Sub()
+                                   t.Stop()
+                                   t.Dispose()
+                                   ShowProblem($"Simple Firewall was closed by another program (or crashed) at {whenText} and was started again{more}." &
+                                               vbCrLf & vbCrLf & "If you didn't close it yourself, something on this PC tried to stop your firewall.")
+                               End Sub
+            t.Start()
+        End Sub
+
         ' ---------- Simple Firewall's own internet access ----------
 
         ''' <summary>Simple Firewall always allows itself (hidden rule), unless this copy failed its checks.</summary>
@@ -776,6 +834,7 @@ Namespace SimpleFirewall
                 pillStatus.Text = If(isOn, "Firewall ON", "Firewall OFF")
                 pillStatus.PillColor = If(isOn, UiTheme.Green, UiTheme.Red)
                 btnFwToggle.Text = If(isOn, "Turn off", "Turn on")
+                If _trayFirewallItem IsNot Nothing Then _trayFirewallItem.Text = If(isOn, "Turn firewall off", "Turn firewall on")
             Catch
                 pillStatus.Text = "Unknown"
                 pillStatus.PillColor = Color.Gray
@@ -1145,12 +1204,16 @@ Namespace SimpleFirewall
         Private Sub OnToggleFirewall(sender As Object, e As EventArgs)
             Try
                 Dim turnOn As Boolean = Not _fw.IsFirewallEnabled()
-                If Not turnOn AndAlso MessageBox.Show(Me, "Turning the firewall off leaves your PC unprotected. Continue?",
-                        "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+                ' from the tray the window may be hidden: then the question gets no owner window (else it could hide behind)
+                Dim owner As IWin32Window = If(Visible, Me, Nothing)
+                If Not turnOn AndAlso MessageBox.Show(owner, "Turning the firewall off leaves your PC unprotected. Continue?",
+                        "Turn the firewall off", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
                 _fw.SetFirewallEnabled(turnOn)
                 UpdateStatus()
+                If Not Visible Then _tray.ShowBalloonTip(3000, "Simple Firewall", If(turnOn, "The firewall is on.", "The firewall is OFF."),
+                                                        If(turnOn, ToolTipIcon.Info, ToolTipIcon.Warning))
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(If(Visible, Me, Nothing), ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
         End Sub
 
@@ -1293,6 +1356,8 @@ Namespace SimpleFirewall
                         StartupManager.DisableBootArm()
                         _fw.RemoveLockdownRules()
                     End If
+                    _settings.RestartIfClosed = dlg.RestartIfClosed
+                    If dlg.RestartIfClosed AndAlso dlg.StartWithWindows Then StartupManager.EnableWatchdog() Else StartupManager.DisableWatchdog()
 
                     _settings.BlockUntilStart = dlg.BlockUntilStart
                     _settings.Theme = dlg.ThemeIndex

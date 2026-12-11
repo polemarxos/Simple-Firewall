@@ -9,6 +9,7 @@ Namespace SimpleFirewall
 
         ' results (fields, not properties)
         Public StartWithWindows As Boolean
+        Public RestartIfClosed As Boolean
         Public BlockUntilStart As Boolean
         Public ThemeIndex As Integer
         Public TrackUsage As Boolean
@@ -24,6 +25,7 @@ Namespace SimpleFirewall
         Public SelfHealRules As Boolean
 
         Private ReadOnly chkStartup As New CheckBox()
+        Private ReadOnly chkRestart As New CheckBox()
         Private ReadOnly chkLockdown As New CheckBox()
         Private _startupNote As Label
         Private Const StartupNoteText As String = "Runs minimised in the tray with administrator rights (a scheduled task, so no UAC prompt at sign-in)."
@@ -87,6 +89,18 @@ Namespace SimpleFirewall
             pnl.Controls.Add(chkStartup)
             _startupNote = MakeNote(StartupNoteText, y + 24, 40)
             pnl.Controls.Add(_startupNote)
+            y += 70
+
+            chkRestart.Text = "Restart Simple Firewall if something else closes it"
+            chkRestart.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkRestart.AutoSize = True
+            chkRestart.Location = New Point(22, y)
+            chkRestart.Checked = settings.RestartIfClosed
+            pnl.Controls.Add(chkRestart)
+            pnl.Controls.Add(MakeNote("If it is ended from Task Manager, by another program or by a crash, a small background service starts it " &
+                                      "again within a few seconds and you are told. Exit from the tray menu is not affected. Needs ""Start with Windows"".", y + 24, 40))
+            AddHandler chkStartup.CheckedChanged, Sub() chkRestart.Enabled = chkStartup.Checked
+            chkRestart.Enabled = chkStartup.Checked
             y += 70
 
             ' ----- theme -----
@@ -255,6 +269,7 @@ Namespace SimpleFirewall
 
         Private Sub SaveFields()
             StartWithWindows = chkStartup.Checked
+            RestartIfClosed = chkRestart.Checked
             BlockUntilStart = chkLockdown.Checked
             ThemeIndex = cboTheme.SelectedIndex
             TrackUsage = chkTrack.Checked

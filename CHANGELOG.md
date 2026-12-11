@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.7.0
+
+- If Simple Firewall is ended any way other than *Exit* (Task Manager, taskkill, another program, a crash), the
+  background service starts it again within a few seconds, and you're told when it happened. On by default
+  (Settings -> *Restart Simple Firewall if something else closes it*, needs *Start with Windows*); at most 5 restarts
+  in 10 minutes.
+- Closed a loophole in the process protection: an administrator program could rewrite the app's permissions (as the
+  process owner) and then end it. The owner now gets no hidden rights.
+- Tray menu: *Turn firewall off* / *Turn firewall on*
+
 ## 2.6.4
 
 - New icon: a navy shield with a brick wall and a flame inside it, with simpler drawings for the small tray sizes
