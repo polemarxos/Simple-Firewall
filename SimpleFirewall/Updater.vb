@@ -162,7 +162,7 @@ Namespace SimpleFirewall
             End Using
         End Function
 
-        Private Function ParseRelease(rel As JsonElement) As UpdateInfo
+        Friend Function ParseRelease(rel As JsonElement) As UpdateInfo   ' Friend: used by the tests
             Dim tag As String = GetStr(rel, "tag_name")
             Dim core As String = tag.TrimStart("v"c, "V"c).Split("-"c)(0)
             Dim v As Version = Nothing

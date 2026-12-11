@@ -56,6 +56,10 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { throw "restore failed" }
 
+      # a failing test stops the build, so nothing is released
+      - name: Tests
+        run: dotnet test tests/SimpleFirewall.Tests/SimpleFirewall.Tests.vbproj -c Release
+
       - name: Build
         run: dotnet build SimpleFirewall/SimpleFirewall.vbproj -c Release --no-restore -p:Version=${{ steps.ver.outputs.version }}
 

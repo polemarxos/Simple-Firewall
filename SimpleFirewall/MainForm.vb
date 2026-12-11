@@ -84,6 +84,7 @@ Namespace SimpleFirewall
         Private ReadOnly btnCleanup As New Button()
         Private ReadOnly btnImport As New Button()
         Private ReadOnly btnExport As New Button()
+        Private ReadOnly btnBackups As New Button()
         Private ReadOnly btnRefresh As New Button()
         ' status bar
         Private ReadOnly lblCount As New ToolStripStatusLabel()
@@ -126,6 +127,7 @@ Namespace SimpleFirewall
             Catch ex As Exception
                 Log.Write("Cleaning up temporary rules failed", ex)
             End Try
+            RuleBackups.DailyIfDue(_fw)
 
             ' lockdown is on: make sure the guard service is still installed
             If _settings.BlockUntilStart Then
@@ -279,7 +281,11 @@ Namespace SimpleFirewall
             btnRefresh.Width = 90
             UiTheme.StyleButton(btnRefresh, ButtonKind.Neutral)
             AddHandler btnRefresh.Click, Sub() RefreshFromWindows()
-            flowRight.Controls.AddRange({btnRefresh, btnImport, btnExport})
+            btnBackups.Text = "Backups..."
+            btnBackups.Width = 100
+            UiTheme.StyleButton(btnBackups, ButtonKind.Neutral)
+            AddHandler btnBackups.Click, AddressOf OnBackups
+            flowRight.Controls.AddRange({btnRefresh, btnBackups, btnImport, btnExport})
             pnlActions.Controls.Add(flow)
             pnlActions.Controls.Add(flowRight)
 
@@ -893,6 +899,7 @@ Namespace SimpleFirewall
             End If
             If MessageBox.Show(Me, text, "Confirm delete", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
 
+            If sel.Any(Function(r) r.IsOurs) Then RuleBackups.TryCreate(_fw, "delete")
             Try
                 For Each r In sel
                     _fw.RemoveRule(r.Name)
@@ -964,6 +971,33 @@ Namespace SimpleFirewall
             End Try
         End Sub
 
+        ' ---------- backups ----------
+
+        Private Sub OnBackups(sender As Object, e As EventArgs)
+            Dim file As String
+            Using dlg As New BackupsDialog(_fw)
+                If dlg.ShowDialog(Me) <> DialogResult.OK OrElse dlg.SelectedFile = "" Then Return
+                file = dlg.SelectedFile
+            End Using
+            Try
+                Cursor = Cursors.WaitCursor
+                Dim res As ImportResult = RuleBackups.Restore(_fw, file)
+                Cursor = Cursors.Default
+                Dim msg As String = $"Restored {res.Added} rule(s)."
+                If res.SkippedMissing > 0 Then msg &= vbCrLf & $"{res.SkippedMissing} skipped because the program is no longer on this PC."
+                If res.Failed > 0 Then msg &= vbCrLf & $"{res.Failed} could not be created."
+                msg &= vbCrLf & vbCrLf & "Your previous rules were backed up first (Backups -> ""Before restoring a backup"")."
+                MessageBox.Show(Me, msg, "Restore rules", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Catch ex As Exception
+                Cursor = Cursors.Default
+                Log.Write("Restoring a backup failed", ex)
+                MessageBox.Show(Me, ex.Message, "Restore failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+            _ignored.Clear()
+            _monitor.ResetSeen()
+            RefreshAll()
+        End Sub
+
         ' ---------- import / export ----------
 
         Private Sub OnExport(sender As Object, e As EventArgs)
@@ -985,6 +1019,8 @@ Namespace SimpleFirewall
                 dlg.Filter = "Simple Firewall rules (*.json)|*.json|All files (*.*)|*.*"
                 If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
                 Try
+                    FirewallManager.ReadExportFile(dlg.FileName)   ' not a rules file: stop before backing up
+                    RuleBackups.TryCreate(_fw, "import")
                     Dim res As ImportResult = _fw.ImportRules(dlg.FileName)
                     Dim msg As String = $"Imported {res.Added} rule(s)."
                     If res.SkippedMissing > 0 Then msg &= vbCrLf & $"{res.SkippedMissing} skipped because the program was not found on this PC."
@@ -1000,7 +1036,14 @@ Namespace SimpleFirewall
 
         ' ---------- temporary-rule expiry ----------
 
+        Private _nextDailyCheck As DateTime = DateTime.Now.AddHours(1)
+
         Private Sub OnExpireTick(sender As Object, e As EventArgs)
+            ' the app can stay in the tray for days: check hourly whether the daily rule backup is due
+            If DateTime.Now >= _nextDailyCheck Then
+                _nextDailyCheck = DateTime.Now.AddHours(1)
+                RuleBackups.DailyIfDue(_fw)
+            End If
             Try
                 Dim n As Integer = _fw.RemoveExpired(False)
                 If n > 0 Then
@@ -1403,6 +1446,7 @@ Namespace SimpleFirewall
 
             Using dlg As New MissingAppsDialog(missing)
                 If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
+                If dlg.Selected.Any(Function(r) r.IsOurs) Then RuleBackups.TryCreate(_fw, "remove-missing")
                 Dim removed As Integer = 0
                 For Each r In dlg.Selected
                     Try
@@ -1607,6 +1651,7 @@ Namespace SimpleFirewall
 
                 lblUpdate.Text = "Installing update..."
                 Try
+                    RuleBackups.TryCreate(_fw, "update")
                     Updater.Recheck(prepared)           ' the file must still be exactly the one that was checked
                     _updating = True                    ' exit without the lockdown prompt
                     If prepared.UseInstaller Then Updater.LaunchInstaller(prepared.FilePath) Else Updater.LaunchPortableSwap(prepared.FilePath)

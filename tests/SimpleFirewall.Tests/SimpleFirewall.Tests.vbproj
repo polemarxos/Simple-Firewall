@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tests for the parts of Simple Firewall that don't need a window or the real firewall (rule names, rule grouping,
+    backups, update notes, CSV). The app's source files are compiled in directly, so the tests also run on Linux.
+    Run: dotnet test tests/SimpleFirewall.Tests/SimpleFirewall.Tests.vbproj
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>SimpleFirewall</RootNamespace>
+    <OptionStrict>Off</OptionStrict>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\SimpleFirewall\FirewallManager.vb" Link="App\FirewallManager.vb" />
+    <Compile Include="..\..\SimpleFirewall\RuleBackups.vb" Link="App\RuleBackups.vb" />
+    <Compile Include="..\..\SimpleFirewall\AppEntry.vb" Link="App\AppEntry.vb" />
+    <Compile Include="..\..\SimpleFirewall\Updater.vb" Link="App\Updater.vb" />
+    <Compile Include="..\..\SimpleFirewall\AppIdentity.vb" Link="App\AppIdentity.vb" />
+    <Compile Include="..\..\SimpleFirewall\ConnectionMonitor.vb" Link="App\ConnectionMonitor.vb" />
+    <Compile Include="..\..\SimpleFirewall\Hardening.vb" Link="App\Hardening.vb" />
+    <Compile Include="..\..\SimpleFirewall\AppSettings.vb" Link="App\AppSettings.vb" />
+    <Compile Include="..\..\SimpleFirewall\Log.vb" Link="App\Log.vb" />
+    <Compile Include="..\..\SimpleFirewall\GuardService.vb" Link="App\GuardService.vb" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- EventLogWatcher, used by ConnectionMonitor.vb (part of the Windows desktop runtime in the app) -->
+    <PackageReference Include="System.Diagnostics.EventLog" Version="10.*" />
+    <!-- ServiceBase, used by GuardService.vb -->
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.*" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
+    <PackageReference Include="xunit" Version="2.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.*" />
+  </ItemGroup>
+
+</Project>

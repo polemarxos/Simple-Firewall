@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.0
+
+- **Rule backups**: your rules are saved automatically once a day and before imports, deleting rules, removing missing
+  apps, restoring and updating. The new **Backups...** button lists them and restores one with a click
+  (the current rules are backed up first). Kept in `%ProgramData%\SimpleFirewall\backups`, newest 30.
+- Fixed: after a restart, switching an app between Allow and Block could leave the old rule in place
+  (and Block always wins). Rule names now stay the same between runs, and older duplicate rules are cleaned up
+  when a rule is changed.
+- Import refuses files that are not Simple Firewall rules files
+- Automated tests (37) run on every build; a failing test stops the release
+- README: screenshots
+
 ## 2.1.5
 
 - Sharper, larger tray icon: the icon is cropped tightly, small sizes show just the shield, and the tray uses the exact size for your screen scaling

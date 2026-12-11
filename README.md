@@ -12,9 +12,13 @@ what your PC is talking to.
 > **Status: early / experimental.** Use it on a test machine or VM first. A wrong rule can cut your network
 > (see [Recovering from a lockout](#recovering-from-a-lockout)). No warranty.
 
-<!-- Add screenshots to docs/screenshots and link them here, e.g.
-![Rules](docs/screenshots/rules.png)
--->
+## Screenshots
+
+![Rules: one row per application with Incoming and Outgoing columns](docs/screenshots/rules.png)
+
+| Data usage per app | Settings |
+|---|---|
+| ![Data usage tab with traffic chart](docs/screenshots/data-usage.png) | ![Settings window](docs/screenshots/settings.png) |
 
 ## Features
 
@@ -23,6 +27,9 @@ what your PC is talking to.
   Switch a rule between Allow and Block with one click, enable/disable it, make it temporary
   (15 minutes, 1 hour, 24 hours, until the app closes), import/export your rules as JSON, and
   **remove the rules of applications that are no longer installed** ("Remove missing apps").
+- **Rule backups** - your rules are saved automatically once a day and before every risky change (import, delete,
+  removing missing apps, restore, update). **Backups...** lists them and restores any of them with one click
+  (your current rules are backed up first, so a restore can be undone).
 - **Connection popups** - a non-modal toast appears when an app without a rule connects. Several new apps that
   appear together are grouped into one toast. Shows the **publisher, Authenticode signature status and SHA-256**
   of the program, with a VirusTotal lookup link.
@@ -78,6 +85,12 @@ build-installer.bat
 `build-installer.bat` publishes a self-contained single-file `publish\SimpleFirewall.exe` and, if Inno Setup is
 installed, builds `installer-output\SimpleFirewall-Setup-x.y.z.exe`. Options: `fd` (framework-dependent) or
 `folder` (not single-file).
+
+Run the tests (they don't need Windows or administrator rights, so they also run on Linux):
+
+```bat
+dotnet test tests/SimpleFirewall.Tests/SimpleFirewall.Tests.vbproj
+```
 
 To just run it during development (from an **administrator** terminal):
 
@@ -151,6 +164,7 @@ Strict mode and Lockdown can block your network if misconfigured.
 | What | Where |
 |---|---|
 | Settings, connection history, usage data, log | `%AppData%\SimpleFirewall\` (`settings.json`, `connections.csv`, `usage.json`, `app.log`) |
+| Rule backups (newest 30) | `%ProgramData%\SimpleFirewall\backups\rules-<date>-<reason>.json` |
 | Lockdown marker (read by the guard service) | `%ProgramData%\SimpleFirewall\lockdown.on` |
 | Firewall rules | Windows Defender Firewall, group `SimpleFirewall (VB)`; lockdown rules: group `SimpleFirewall Lockdown` |
 
@@ -191,10 +205,13 @@ SimpleFirewall/        VB.NET WinForms project
   UsageTracker.vb        ETW data usage
   GuardService.vb        lockdown guard service
   StartupManager.vb      sign-in task + guard service installation
+  RuleBackups.vb         automatic rule backups and restore
+  Updater.vb             update check, download, checksum, install
   MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   user interface
+tests/                 automated tests (xUnit), run by every GitHub build
 installer/             Inno Setup script
-.github/workflows/     build + automatic release
-docs/                  icon for this README
+.github/workflows/     build, tests + automatic release
+docs/                  icon and screenshots for this README
 build-installer.bat    publish + installer build
 ```
 

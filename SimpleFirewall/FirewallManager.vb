@@ -371,8 +371,21 @@ Namespace SimpleFirewall
         '  Creating rules
         ' =====================================================================
 
+        ''' <summary>
+        ''' FNV-1a hash of the lower-case text. String.GetHashCode() can't be used for rule names: .NET gives it a different
+        ''' value in every run, so a name built today would not match the same rule tomorrow.
+        ''' </summary>
+        Public Shared Function StableHash(text As String) As UInteger
+            Dim h As UInteger = 2166136261UI
+            For Each ch As Char In text.ToLowerInvariant()
+                h = h Xor CUInt(AscW(ch))
+                h = CUInt((CULng(h) * 16777619UL) And &HFFFFFFFFUL)
+            Next
+            Return h
+        End Function
+
         Public Shared Function BuildName(programPath As String, inbound As Boolean, allow As Boolean) As String
-            Return $"VBFW - {Path.GetFileName(programPath)} [{If(inbound, "In", "Out")}, {If(allow, "Allow", "Block")}] ({Math.Abs(programPath.ToLowerInvariant().GetHashCode())})"
+            Return $"VBFW - {Path.GetFileName(programPath)} [{If(inbound, "In", "Out")}, {If(allow, "Allow", "Block")}] ({StableHash(programPath)})"
         End Function
 
         Public Shared Function BuildServiceName(serviceName As String, inbound As Boolean, allow As Boolean) As String
@@ -380,7 +393,7 @@ Namespace SimpleFirewall
         End Function
 
         Public Shared Function BuildPackageName(family As String, inbound As Boolean, allow As Boolean) As String
-            Return $"VBFW - store app {family.Split("_"c)(0)} [{If(inbound, "In", "Out")}, {If(allow, "Allow", "Block")}] ({Math.Abs(family.ToLowerInvariant().GetHashCode())})"
+            Return $"VBFW - store app {family.Split("_"c)(0)} [{If(inbound, "In", "Out")}, {If(allow, "Allow", "Block")}] ({StableHash(family)})"
         End Function
 
         Private Sub AddRuleCore(name As String, oppositeName As String, description As String,
@@ -391,6 +404,8 @@ Namespace SimpleFirewall
             ' no duplicates; and remove the opposite action for the same target (otherwise Block always wins)
             RemoveRule(name)
             RemoveRule(oppositeName)
+            ' rules made by older versions have names that can't be rebuilt, so also match them by target and direction
+            RemoveOurRulesFor(p, program, service, packageSid, inbound)
 
             Dim rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule"))
             rule.Name = name
@@ -445,6 +460,40 @@ Namespace SimpleFirewall
             InvalidateCache()
         End Sub
 
+        ''' <summary>Removes our rules (any name) for the same program / service / Store app and direction.</summary>
+        Private Sub RemoveOurRulesFor(p As Object, program As String, service As String, packageSid As String, inbound As Boolean,
+                                      Optional keepName As String = Nothing)
+            Dim names As New List(Of String)
+            For Each x In p.Rules
+                Try
+                    If CStr(x.Grouping) <> GroupName Then Continue For
+                    If (CInt(x.Direction) = DIR_IN) <> inbound Then Continue For
+                    Dim app As String = If(CStr(x.ApplicationName), "")
+                    Dim svc As String = ""
+                    Dim pkg As String = ""
+                    Try
+                        svc = If(CStr(x.ServiceName), "")
+                    Catch
+                    End Try
+                    Try
+                        pkg = If(CStr(x.LocalAppPackageId), "")
+                    Catch
+                    End Try
+                    If String.Equals(app, program, StringComparison.OrdinalIgnoreCase) AndAlso
+                       String.Equals(svc, service, StringComparison.OrdinalIgnoreCase) AndAlso
+                       String.Equals(pkg, packageSid, StringComparison.OrdinalIgnoreCase) AndAlso
+                       CStr(x.Name) <> keepName Then
+                        names.Add(CStr(x.Name))
+                    End If
+                Catch ex As Exception
+                    Log.Write("Could not check a rule for duplicates", ex)
+                End Try
+            Next
+            For Each n In names
+                RemoveRule(n)
+            Next
+        End Sub
+
         Private Function FindRule(p As Object, info As RuleInfo) As Object
             For Each x In p.Rules
                 Try
@@ -492,6 +541,13 @@ Namespace SimpleFirewall
             If info.IsOurs Then
                 newName = NameFor(info, allow)
                 If newName <> info.Name Then RemoveRule(newName) ' avoid a name clash
+                ' leftovers from older versions (other names, same app and direction) would still win if they block
+                Dim pkg As String = ""
+                Try
+                    pkg = If(CStr(target.LocalAppPackageId), "")
+                Catch
+                End Try
+                RemoveOurRulesFor(p, info.Program, info.ServiceName, pkg, info.Direction = "Inbound", info.Name)
             End If
 
             target.Action = If(allow, ACT_ALLOW, ACT_BLOCK)
@@ -584,7 +640,8 @@ Namespace SimpleFirewall
         '  Import / export
         ' =====================================================================
 
-        Public Function ExportRules(filePath As String, rules As IEnumerable(Of RuleInfo)) As Integer
+        ''' <summary>Our permanent rules (temporary and system rules are left out), sorted so equal rule sets give equal files.</summary>
+        Public Shared Function BuildExportFile(rules As IEnumerable(Of RuleInfo)) As RuleExportFile
             Dim data As New RuleExportFile()
             For Each r In rules
                 If Not r.IsOurs OrElse r.SessionOnly OrElse r.ExpiresAt.HasValue Then Continue For ' only permanent rules
@@ -592,14 +649,59 @@ Namespace SimpleFirewall
                     .Program = r.Program, .ServiceName = r.ServiceName, .PackageFamily = r.PackageFamily,
                     .Direction = r.Direction, .Action = r.Action, .Enabled = r.Enabled})
             Next
-            File.WriteAllText(filePath, JsonSerializer.Serialize(data, New JsonSerializerOptions() With {.WriteIndented = True}))
+            data.Rules = data.Rules.OrderBy(Function(x) x.Program, StringComparer.OrdinalIgnoreCase) _
+                                   .ThenBy(Function(x) x.ServiceName, StringComparer.OrdinalIgnoreCase) _
+                                   .ThenBy(Function(x) x.PackageFamily, StringComparer.OrdinalIgnoreCase) _
+                                   .ThenBy(Function(x) x.Direction).ToList()
+            Return data
+        End Function
+
+        Public Shared Function SerializeExport(data As RuleExportFile) As String
+            Return JsonSerializer.Serialize(data, New JsonSerializerOptions() With {.WriteIndented = True})
+        End Function
+
+        ''' <summary>Reads a rules file; throws InvalidDataException when it is not one.</summary>
+        Public Shared Function ReadExportFile(filePath As String) As RuleExportFile
+            Dim text As String = File.ReadAllText(filePath)
+            Dim data As RuleExportFile
+            Try
+                ' it must really have a "Rules" list: "{}" or another program's JSON is not a rules file
+                Using doc = JsonDocument.Parse(text)
+                    Dim rulesEl As JsonElement
+                    If doc.RootElement.ValueKind <> JsonValueKind.Object OrElse
+                       Not doc.RootElement.TryGetProperty("Rules", rulesEl) OrElse rulesEl.ValueKind <> JsonValueKind.Array Then
+                        Throw New InvalidDataException("This is not a Simple Firewall rules file.")
+                    End If
+                End Using
+                data = JsonSerializer.Deserialize(Of RuleExportFile)(text)
+            Catch ex As JsonException
+                Throw New InvalidDataException("This is not a Simple Firewall rules file.", ex)
+            End Try
+            If data Is Nothing OrElse data.Rules Is Nothing Then Throw New InvalidDataException("This is not a Simple Firewall rules file.")
+            Return data
+        End Function
+
+        Public Function ExportRules(filePath As String, rules As IEnumerable(Of RuleInfo)) As Integer
+            Dim data As RuleExportFile = BuildExportFile(rules)
+            File.WriteAllText(filePath, SerializeExport(data))
             Return data.Rules.Count
+        End Function
+
+        ''' <summary>Removes our permanent rules (temporary ones stay). Used before restoring a backup.</summary>
+        Public Function RemoveOurPermanentRules() As Integer
+            Dim names As New List(Of String)
+            For Each info In GetRules(False, True)
+                If info.IsOurs AndAlso Not info.SessionOnly AndAlso Not info.ExpiresAt.HasValue Then names.Add(info.Name)
+            Next
+            For Each n In names
+                RemoveRule(n)
+            Next
+            Return names.Count
         End Function
 
         Public Function ImportRules(filePath As String) As ImportResult
             Dim res As New ImportResult()
-            Dim data = JsonSerializer.Deserialize(Of RuleExportFile)(File.ReadAllText(filePath))
-            If data Is Nothing OrElse data.Rules Is Nothing Then Throw New InvalidDataException("This is not a Simple Firewall rules file.")
+            Dim data As RuleExportFile = ReadExportFile(filePath)
 
             For Each it In data.Rules
                 Try
