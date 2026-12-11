@@ -32,7 +32,7 @@
 
   <ItemGroup>
     <!-- EventLogWatcher, used by ConnectionMonitor.vb (part of the Windows desktop runtime in the app) -->
-    <PackageReference Include="System.Diagnostics.EventLog" Version="10.*" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="11.*" />
     <!-- ServiceBase, used by GuardService.vb -->
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.*" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
