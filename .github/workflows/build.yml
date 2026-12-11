@@ -137,7 +137,7 @@ jobs:
           printf '\n---\n\n**Download:** `SimpleFirewall-Setup-%s.exe` (installer, recommended) or `SimpleFirewall-win-x64.zip` (standalone, no .NET needed).\n' "$V" >> notes.md
           cat notes.md
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: steps.check.outputs.skip == 'false'
         with:
           name: SimpleFirewall
