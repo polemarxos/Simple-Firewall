@@ -1,6 +1,7 @@
 Option Strict Off
 
 Imports System.Collections.Concurrent
+Imports System.Collections.Generic
 Imports System.Diagnostics
 Imports System.IO
 Imports System.Security.Cryptography
@@ -21,6 +22,8 @@ Namespace SimpleFirewall
         Public Company As String = ""
         Public Description As String = ""
         Public Version As String = ""
+        Public OriginalName As String = ""       ' OriginalFilename from the version info (kept when a file is renamed)
+        Public InternalName As String = ""
     End Class
 
     ''' <summary>
@@ -73,11 +76,60 @@ Namespace SimpleFirewall
             Return lz.Value
         End Function
 
-        ''' <summary>Valid Microsoft signature and not one of the abusable tools.</summary>
+        ''' <summary>
+        ''' Valid Microsoft signature, not one of the abusable tools (also when renamed: the original name stored inside
+        ''' the file is checked too) and in a folder only administrators can write to (Windows, Program Files).
+        ''' A Microsoft-signed copy in Downloads, AppData or Temp always asks.
+        ''' </summary>
         Public Function CanAutoAllow(programPath As String, tr As TrustResult) As Boolean
             If tr Is Nothing OrElse Not tr.IsMicrosoft Then Return False
-            Dim name As String = Path.GetFileName(programPath).ToLowerInvariant()
-            Return Array.IndexOf(Abusable, name) < 0
+            If IsAbusable(Path.GetFileName(programPath), tr.OriginalName, tr.InternalName) Then Return False
+            Return IsProtectedLocation(programPath, ProtectedRoots())
+        End Function
+
+        ''' <summary>True when the file name, its original name or its internal name is one of the abusable tools.</summary>
+        Public Function IsAbusable(fileName As String, originalName As String, internalName As String) As Boolean
+            For Each n In {fileName, originalName, internalName}
+                Dim t As String = If(n, "").Trim().ToLowerInvariant()
+                If t = "" Then Continue For
+                If t.EndsWith(".mui") Then t = t.Substring(0, t.Length - 4)
+                If Not t.Contains("."c) Then t &= ".exe"             ' InternalName is often given without ".exe"
+                If Array.IndexOf(Abusable, t) >= 0 Then Return True
+            Next
+            Return False
+        End Function
+
+        Private Function ProtectedRoots() As String()
+            Return {Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)}
+        End Function
+
+        ''' <summary>
+        ''' True when the file is inside one of the roots (Windows / Program Files) but not in the few places below them that
+        ''' ordinary users can write to (Windows\Temp, Windows\Tasks, spool and tracing folders).
+        ''' </summary>
+        Public Function IsProtectedLocation(programPath As String, roots As IEnumerable(Of String)) As Boolean
+            Dim full As String
+            Try
+                full = Path.GetFullPath(programPath)
+            Catch
+                Return False
+            End Try
+            Dim sep As Char = Path.DirectorySeparatorChar
+            For Each root In roots
+                If String.IsNullOrEmpty(root) Then Continue For
+                Dim r As String = root.TrimEnd(sep) & sep
+                If Not full.StartsWith(r, StringComparison.OrdinalIgnoreCase) Then Continue For
+                Dim rest As String = full.Substring(r.Length).ToLowerInvariant()
+                For Each writable In {"temp", "tasks", "tracing", "debug", "registration" & sep & "crmlog",
+                                      "system32" & sep & "spool", "system32" & sep & "tasks",
+                                      "syswow64" & sep & "tasks", "system32" & sep & "com" & sep & "dmp"}
+                    If rest.StartsWith(writable & sep) Then Return False
+                Next
+                Return True
+            Next
+            Return False
         End Function
 
         ' ---------- internals ----------
@@ -88,6 +140,8 @@ Namespace SimpleFirewall
                 res.Company = If(vi.CompanyName, "")
                 res.Description = If(vi.FileDescription, "")
                 res.Version = If(vi.FileVersion, "")
+                res.OriginalName = If(vi.OriginalFilename, "")
+                res.InternalName = If(vi.InternalName, "")
             Catch
             End Try
         End Sub

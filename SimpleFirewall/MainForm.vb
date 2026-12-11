@@ -31,6 +31,7 @@ Namespace SimpleFirewall
         Private ReadOnly _ignored As New HashSet(Of String)
         Private _known As New HashSet(Of String)
         Private _toast As ToastForm
+        Private ReadOnly _exeGuard As New ExeGuard()
         Private ReadOnly _burst As New List(Of ConnectionInfo)
         Private ReadOnly _burstTimer As New System.Windows.Forms.Timer() With {.Interval = 1500}
         Private ReadOnly _autoNames As New List(Of String)
@@ -108,7 +109,12 @@ Namespace SimpleFirewall
             BuildUi()
             BuildTray()
             AddHandler _monitor.ConnectionSeen, AddressOf OnConnectionSeen
-            AddHandler _monitor.ConnectionLogged, Sub(s, info) _connections.AddEntry(info)
+            AddHandler _monitor.ConnectionLogged, Sub(s, info)
+                                                      _connections.AddEntry(info)
+                                                      _exeGuard.Observe(info.Path)      ' allowed program replaced?
+                                                  End Sub
+            AddHandler _exeGuard.Changed, AddressOf OnExeChanged
+            _exeGuard.AskForUnsigned = _settings.AskWhenUnsignedAppChanges
             AddHandler _connections.RuleRequested, AddressOf OnRuleRequested
             AddHandler _connections.MonitoringToggleRequested, AddressOf OnMonitoringToggle
             AddHandler KeyDown, AddressOf OnFormKeyDown
@@ -603,12 +609,78 @@ Namespace SimpleFirewall
         Private Sub RefreshKnown()
             Try
                 _known = New HashSet(Of String)()
+                Dim allowedPrograms As New List(Of String)
                 For Each r In _fw.GetRules(False)
                     Dim k As String = r.KnownKey
                     If k <> "" Then _known.Add(k)
+                    If r.IsOurs AndAlso r.Enabled AndAlso r.Action = "Allow" AndAlso r.Program <> "" Then allowedPrograms.Add(r.Program)
                 Next
-            Catch
+                _exeGuard.SetAllowed(allowedPrograms)
+                ' what our rules should look like, used to undo changes by other programs (not taken while such a change waits)
+                If Not _externalChange Then _expectedRules = FirewallManager.BuildExportFile(_fw.GetRules(False))
+            Catch ex As Exception
+                Log.Write("Could not read the known rules", ex)
             End Try
+        End Sub
+
+        ' ---------- undo changes other programs make to our rules ----------
+
+        Private _expectedRules As RuleExportFile
+        Private _externalChange As Boolean
+
+        ''' <summary>
+        ''' Another program added, changed or deleted rules in our group: make our permanent rules exactly what they were
+        ''' (a backup is taken first). Returns how many rules differed (0 = nothing to do or turned off).
+        ''' </summary>
+        Private Function HealRules() As Integer
+            If Not _settings.SelfHealRules OrElse _expectedRules Is Nothing Then Return 0
+            Try
+                Dim current As RuleExportFile = FirewallManager.BuildExportFile(_fw.GetRules(False, True))
+                Dim diff As Integer = FirewallManager.CountDifferences(_expectedRules, current)
+                If diff = 0 Then Return 0
+                RuleBackups.TryCreate(_fw, "self-heal")
+                _fw.RemoveOurPermanentRules()
+                Dim res As ImportResult = _fw.ImportData(_expectedRules)
+                Log.Write($"Self-heal: {diff} rule(s) differed; restored {res.Added}, skipped {res.SkippedMissing}, failed {res.Failed}")
+                Return diff
+            Catch ex As Exception
+                Log.Write("Self-heal failed", ex)
+                Return 0
+            End Try
+        End Function
+
+        ' ---------- an allowed program file was replaced ----------
+
+        Private Sub OnExeChanged(sender As Object, c As ExeChange)
+            Try
+                If IsDisposed OrElse Not IsHandleCreated Then Return
+                BeginInvoke(Sub() HandleExeChanged(c))
+            Catch ex As InvalidOperationException
+            End Try
+        End Sub
+
+        ''' <summary>Blocks the changed program (its Allow rules become Block) and asks whether to allow the new file.</summary>
+        Private Sub HandleExeChanged(c As ExeChange)
+            Dim name As String = Path.GetFileName(c.Path)
+            Try
+                For Each r In _fw.GetRules(False, True)
+                    If r.IsOurs AndAlso r.Action = "Allow" AndAlso r.Program.Equals(c.Path, StringComparison.OrdinalIgnoreCase) Then
+                        _fw.ChangeAction(r, False)
+                    End If
+                Next
+            Catch ex As Exception
+                Log.Write("Could not block the changed program " & c.Path, ex)
+            End Try
+            _flash = $"{name} changed ({c.Reason}) - blocked until you allow it"
+            RefreshAll()
+
+            Dim info As New ConnectionInfo With {.Path = c.Path, .Inbound = False, .Protocol = "",
+                                                 .RemoteAddress = "", .RemotePort = "",
+                                                 .Note = $"Blocked: this file {c.Reason}. Allow the new file?"}
+            If _pending.Contains(info.Key) Then Return
+            _pending.Add(info.Key)
+            UpdateTrayIcon()
+            QueueForToast(info)
         End Sub
 
         Private Sub UpdateStatus()
@@ -1119,6 +1191,9 @@ Namespace SimpleFirewall
                     _settings.AutoCheckUpdates = dlg.AutoCheckUpdates
                     _settings.AutoInstallUpdates = dlg.AutoInstallUpdates
                     _settings.AlertOnFirewallChanges = dlg.AlertOnFirewallChanges
+                    _settings.AskWhenUnsignedAppChanges = dlg.AskWhenUnsignedAppChanges
+                    _settings.SelfHealRules = dlg.SelfHealRules
+                    _exeGuard.AskForUnsigned = _settings.AskWhenUnsignedAppChanges
                     _settings.Save()
 
                     ApplyTheme()
@@ -1129,7 +1204,7 @@ Namespace SimpleFirewall
                     _flash = "Settings saved"
                     ApplyFilter()
                     If _settings.AutoCheckUpdates Then _updateTimer.Start() Else _updateTimer.Stop()
-                    If _settings.AlertOnFirewallChanges Then StartFirewallWatcher() Else _fwWatcher.Stop()
+                    If _settings.AlertOnFirewallChanges OrElse _settings.SelfHealRules Then StartFirewallWatcher() Else _fwWatcher.Stop()
                     If dlg.CheckNowRequested Then CheckForUpdates(True)
                 Catch ex As Exception
                     MessageBox.Show(Me, ex.Message, "Could not save settings", MessageBoxButtons.OK, MessageBoxIcon.Error)
@@ -1360,6 +1435,8 @@ Namespace SimpleFirewall
         End Sub
 
         Private Sub ApplyDecision(info As ConnectionInfo, d As ToastDecision)
+            ' a changed program is already blocked: no answer keeps it blocked (never allowed by a timeout)
+            If info.Note <> "" AndAlso d.TimedOut Then Return
             If d.Decision = PromptDecision.Ignore Then
                 _ignored.Add(info.Key)
                 Return
@@ -1498,7 +1575,7 @@ Namespace SimpleFirewall
         ' =====================================================================
 
         Private Sub StartFirewallWatcher()
-            If Not _settings.AlertOnFirewallChanges Then Return
+            If Not _settings.AlertOnFirewallChanges AndAlso Not _settings.SelfHealRules Then Return
             Try
                 _fwWatcher.Start()
             Catch ex As Exception
@@ -1523,15 +1600,18 @@ Namespace SimpleFirewall
             Select Case c.EventId
                 Case 2004, 2005, 2006
                     If c.RuleName.StartsWith("VBFW", StringComparison.OrdinalIgnoreCase) Then
+                        _externalChange = True
                         Dim verb As String = If(c.EventId = 2004, "added", If(c.EventId = 2005, "changed", "deleted"))
                         QueueAlert($"{who} {verb} the rule ""{c.RuleName}"", which Simple Firewall manages.")
                         _alertNeedsRefresh = True
                     End If
                 Case 2033
+                    _externalChange = True
                     QueueAlert($"{who} deleted ALL Windows Firewall rules.")
                     _alertNeedsRefresh = True
                 Case Else
                     ' a setting changed: look at what it is now
+                    If Not _settings.AlertOnFirewallChanges Then Return
                     Try
                         If Not _fw.IsFirewallEnabled() Then
                             QueueAlert($"The Windows Firewall is now OFF (changed by {who}).")
@@ -1556,6 +1636,18 @@ Namespace SimpleFirewall
             If _alerts.Count = 0 Then Return
             Dim text As String = If(_alerts.Count = 1, _alerts(0), $"{_alerts.Count} firewall changes by other programs. First: {_alerts(0)}")
             _alerts.Clear()
+            If _externalChange Then
+                _externalChange = False
+                Dim healed As Integer = HealRules()
+                If healed > 0 Then
+                    text = "Put back the Simple Firewall rules that another program changed. " & text &
+                           " (Settings: turn off ""Undo rule changes made by other programs"" if you made this change yourself.)"
+                ElseIf Not _settings.AlertOnFirewallChanges Then
+                    _alertNeedsRefresh = False         ' alerts are off and nothing had to be put back: just refresh
+                    RefreshFromWindows()
+                    Return
+                End If
+            End If
             If text.Length > 250 Then text = text.Substring(0, 247) & "..."
             _tray.ShowBalloonTip(12000, "Simple Firewall - security alert", text, ToolTipIcon.Warning)
             _flash = text

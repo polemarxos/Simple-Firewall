@@ -100,6 +100,11 @@ Namespace SimpleFirewall
             lblWhat.Text = If(info.Inbound, "wants to accept an incoming connection", "wants to connect") &
                            $"   {arrow} {info.RemoteAddress}:{info.RemotePort} ({info.Protocol})"
             lblWhat.Tag = "muted"
+            If info.Note <> "" Then                     ' e.g. "changed: no longer signed" - shown in red
+                lblWhat.Text = ChrW(&H26A0) & "  " & info.Note
+                lblWhat.Tag = "keep"
+                lblWhat.ForeColor = UiTheme.Red
+            End If
             lblWhat.Location = New Point(P(60), P(36))
             lblWhat.Size = New Size(rowWidth - P(74), P(20))
             lblWhat.AutoEllipsis = True

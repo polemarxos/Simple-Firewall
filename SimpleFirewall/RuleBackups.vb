@@ -23,6 +23,7 @@ Namespace SimpleFirewall
                     Case "remove-missing" : Return "Before removing missing apps"
                     Case "restore" : Return "Before restoring a backup"
                     Case "update" : Return "Before updating Simple Firewall"
+                    Case "self-heal" : Return "Before undoing changes by another program"
                     Case Else : Return Reason
                 End Select
             End Get

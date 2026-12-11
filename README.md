@@ -35,7 +35,12 @@ what your PC is talking to.
   of the program, with a VirusTotal lookup link.
   - *Notify mode* (default): everything allowed by default, you decide about each new app.
   - *Strict mode*: outgoing blocked by default, you allow what you need.
-  - Optional **auto-allow of Microsoft-signed apps** (outgoing only; risky tools such as PowerShell are excluded).
+  - Optional **auto-allow of Microsoft-signed apps** (outgoing only, and only from the Windows and Program Files
+    folders; risky tools such as PowerShell or certutil are excluded, also when renamed).
+- **Watches allowed programs** - if an allowed program file is replaced, an update signed by the same publisher is
+  accepted silently; a different publisher, a missing or broken signature (and, optionally, a changed unsigned
+  program) is blocked and you are asked again.
+- **Self-healing rules** - if another program deletes or changes the rules Simple Firewall manages, they are put back.
   - Optional timeout with a default action.
 - **Connections tab** - live list of connections with reverse-DNS host names and a saved history (CSV export).
   Recording is **off by default**; while it is off nothing is listed or written to `connections.csv`.
@@ -184,7 +189,10 @@ Strict mode and Lockdown can block your network if misconfigured.
 See [SECURITY.md](SECURITY.md) for what is and is not protected.
 
 - Settings and downloaded updates are stored in `%ProgramData%\SimpleFirewall` (administrators only).
-- Other programs that turn the firewall off or change our rules trigger a warning (Settings -> *Alert me when...*).
+- Other programs that turn the firewall off or change our rules trigger a warning (Settings -> *Alert me when...*),
+  and changed or deleted rules are put back (Settings -> *Undo rule changes made by other programs*).
+- Rules follow the program's path. Allowed programs are therefore watched: when the file changes, its publisher and
+  signature are compared with what you allowed (records in `%ProgramData%\SimpleFirewall\exe-identities.json`).
 - The running process is protected against ordinary termination/injection by administrators (use the tray menu
   -> *Exit*, or Task Manager). Start with `--no-hardening` when debugging.
 
@@ -192,7 +200,14 @@ See [SECURITY.md](SECURITY.md) for what is and is not protected.
   those features are only set up when the exe lives in **Program Files** or **Windows** (folders that standard users
   cannot modify).
 - The Microsoft-signed auto-allow relies on a *valid* Authenticode signature whose certificate names
-  "Microsoft Corporation". Someone who can install their own trusted root certificate could fake that.
+  "Microsoft Corporation" (checked with Windows' WinVerifyTrust). Someone who can install their own trusted root
+  certificate could fake that. Windows tools that malware abuses are recognised by the original name stored inside
+  the file, so a renamed copy (for example `certutil.exe` saved as `update.exe`) still asks, and a Microsoft-signed
+  file outside Windows / Program Files always asks.
+- **Checking a download:** every release file has GitHub build provenance, a signed record that it was built by this
+  repository's workflow from a specific commit. With the [GitHub CLI](https://cli.github.com/):
+  `gh attestation verify SimpleFirewall-Setup-x.y.z.exe -R polemarxos/Simple-Firewall`
+- The build uses GitHub Actions pinned to exact commits, a locked NuGet restore and least-privilege permissions.
 - Please report vulnerabilities privately - see [SECURITY.md](SECURITY.md).
 
 ## Project layout
@@ -204,6 +219,7 @@ SimpleFirewall/        VB.NET WinForms project
   ToastForm.vb           grouped, non-modal toast
   FileTrust.vb           publisher / signature / SHA-256 check
   Authenticode.vb        signature check with WinVerifyTrust (embedded and catalog signatures)
+  ExeGuard.vb            watches allowed program files for replacement
   UsageTracker.vb        ETW data usage
   GuardService.vb        lockdown guard service
   StartupManager.vb      sign-in task + guard service installation

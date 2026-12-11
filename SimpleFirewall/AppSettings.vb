@@ -20,6 +20,8 @@ Namespace SimpleFirewall
         Public Property AutoInstallUpdates As Boolean = False ' download and install without asking (needs a published checksum)
         Public Property LastNotifiedVersion As String = ""
         Public Property AlertOnFirewallChanges As Boolean = True ' alert when other programs change firewall rules/settings
+        Public Property AskWhenUnsignedAppChanges As Boolean = True ' allowed unsigned program changed: block and ask
+        Public Property SelfHealRules As Boolean = True ' put back our rules when another program deletes or changes them
 
         ''' <summary>User data that is only ever read as data (history, usage numbers, log): %AppData%\SimpleFirewall.</summary>
         Public Shared Function DataFolder() As String

@@ -20,6 +20,8 @@ Namespace SimpleFirewall
         Public AutoInstallUpdates As Boolean
         Public CheckNowRequested As Boolean
         Public AlertOnFirewallChanges As Boolean
+        Public AskWhenUnsignedAppChanges As Boolean
+        Public SelfHealRules As Boolean
 
         Private ReadOnly chkStartup As New CheckBox()
         Private ReadOnly chkLockdown As New CheckBox()
@@ -30,6 +32,8 @@ Namespace SimpleFirewall
         Private ReadOnly chkAutoMs As New CheckBox()
         Private ReadOnly chkAutoCheck As New CheckBox()
         Private ReadOnly chkAlerts As New CheckBox()
+        Private ReadOnly chkSelfHeal As New CheckBox()
+        Private ReadOnly chkAskUnsigned As New CheckBox()
         Private ReadOnly chkAutoInstall As New CheckBox()
         Private ReadOnly cboTheme As New ComboBox()
         Private ReadOnly cboTimeout As New ComboBox()
@@ -208,6 +212,26 @@ Namespace SimpleFirewall
             pnl.Controls.Add(MakeNote("Watches the Windows Firewall log. You are warned if something else turns the firewall off, deletes all rules, or edits rules that Simple Firewall manages.", y + 24, 40))
             y += 76
 
+            chkSelfHeal.Text = "Undo rule changes made by other programs"
+            chkSelfHeal.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkSelfHeal.AutoSize = True
+            chkSelfHeal.Location = New Point(22, y)
+            chkSelfHeal.Checked = settings.SelfHealRules
+            pnl.Controls.Add(chkSelfHeal)
+            pnl.Controls.Add(MakeNote("If another program deletes or changes the rules Simple Firewall manages, they are put back (a backup is made first). " &
+                                      "Turn this off if you edit these rules yourself in Windows Firewall settings.", y + 24, 40))
+            y += 76
+
+            chkAskUnsigned.Text = "Ask again when an allowed unsigned program changes"
+            chkAskUnsigned.Font = New Font("Segoe UI Semibold", 9.5F)
+            chkAskUnsigned.AutoSize = True
+            chkAskUnsigned.Location = New Point(22, y)
+            chkAskUnsigned.Checked = settings.AskWhenUnsignedAppChanges
+            pnl.Controls.Add(chkAskUnsigned)
+            pnl.Controls.Add(MakeNote("Allowed programs are watched: an update signed by the same publisher is accepted silently; a different publisher " &
+                                      "or a missing or broken signature is always blocked and asked about. Unsigned programs can't be told apart from a replaced file, so they are asked about when this is on.", y + 24, 56))
+            y += 92
+
             pnl.Controls.Add(MakeNote("Program used for startup: " & StartupManager.LaunchTarget(), y, 34))
             y += 44
 
@@ -241,6 +265,8 @@ Namespace SimpleFirewall
             AutoCheckUpdates = chkAutoCheck.Checked
             AutoInstallUpdates = chkAutoInstall.Checked
             AlertOnFirewallChanges = chkAlerts.Checked
+            SelfHealRules = chkSelfHeal.Checked
+            AskWhenUnsignedAppChanges = chkAskUnsigned.Checked
         End Sub
 
         Private Shared Function MakeHeader(text As String, y As Integer) As Label

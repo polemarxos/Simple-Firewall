@@ -9,3 +9,7 @@ updates:
     directory: "/SimpleFirewall"
     schedule:
       interval: "weekly"
+  - package-ecosystem: "nuget"
+    directory: "/tests/SimpleFirewall.Tests"
+    schedule:
+      interval: "weekly"

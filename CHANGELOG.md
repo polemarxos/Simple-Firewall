@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.4.0 - security
+
+- Fixed: a renamed copy of a risky Windows tool (for example `certutil.exe` saved as `update.exe`) was auto-allowed as a
+  Microsoft-signed app. The original name stored inside the file is now checked too, and auto-allow only applies to
+  programs in the Windows and Program Files folders.
+- Allowed programs are watched: if the file is replaced, an update signed by the same publisher is accepted silently;
+  a different publisher or a missing or broken signature is blocked and you are asked again (also for changed unsigned
+  programs, optional in Settings). A copy of a Windows tool placed over an allowed program is always blocked.
+- Self-healing rules: if another program deletes or changes the rules Simple Firewall manages, they are put back
+  (Settings -> *Undo rule changes made by other programs*, on by default; a backup is made first)
+- Build: GitHub Actions pinned to exact commits; every release file has GitHub build provenance
+  (`gh attestation verify <file> -R polemarxos/Simple-Firewall`)
+
 ## 2.3.0
 
 - New icon: a simpler shield with a brick wall that stays clear at small sizes

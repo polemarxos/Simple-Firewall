@@ -27,6 +27,8 @@ Namespace SimpleFirewall
         Public Property Blocked As Boolean
         Public Property PackageFamily As String = ""
         Public Property Services As New List(Of String)()
+        ''' <summary>Shown instead of the connection details, e.g. why an allowed program was blocked again.</summary>
+        Public Property Note As String = ""
 
         Public ReadOnly Property DirectionText As String
             Get

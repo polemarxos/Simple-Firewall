@@ -700,8 +700,19 @@ Namespace SimpleFirewall
         End Function
 
         Public Function ImportRules(filePath As String) As ImportResult
+            Return ImportData(ReadExportFile(filePath))
+        End Function
+
+        ''' <summary>How many rules are in one set but not the other (by program/service/app, direction, action, on/off).</summary>
+        Public Shared Function CountDifferences(a As RuleExportFile, b As RuleExportFile) As Integer
+            Dim key = Function(x As RuleExportItem) $"{If(x.Program, "").ToLowerInvariant()}|{If(x.ServiceName, "").ToLowerInvariant()}|{If(x.PackageFamily, "").ToLowerInvariant()}|{x.Direction}|{x.Action}|{x.Enabled}"
+            Dim sa As New HashSet(Of String)(a.Rules.Select(key))
+            Dim sb As New HashSet(Of String)(b.Rules.Select(key))
+            Return sa.Except(sb).Count() + sb.Except(sa).Count()
+        End Function
+
+        Public Function ImportData(data As RuleExportFile) As ImportResult
             Dim res As New ImportResult()
-            Dim data As RuleExportFile = ReadExportFile(filePath)
 
             For Each it In data.Rules
                 Try
