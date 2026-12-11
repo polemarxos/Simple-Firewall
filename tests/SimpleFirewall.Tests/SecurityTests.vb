@@ -148,3 +148,22 @@ Namespace SimpleFirewall.Tests
         End Sub
     End Class
 End Namespace
+
+Namespace SimpleFirewall.Tests
+    Public Class OwnExeTests
+        <Fact>
+        Public Sub OwnExe_IsRecognised_IgnoringCase()
+            Dim before As String = FirewallManager.OwnExe
+            Try
+                FirewallManager.OwnExe = "C:\Program Files\SimpleFirewall\SimpleFirewall.exe"
+                Assert.True(FirewallManager.IsOwnExe("c:\program files\simplefirewall\simplefirewall.exe"))
+                Assert.False(FirewallManager.IsOwnExe("C:\Program Files\Other\SimpleFirewall.exe"))
+                Assert.False(FirewallManager.IsOwnExe(""))
+                FirewallManager.OwnExe = ""
+                Assert.False(FirewallManager.IsOwnExe("C:\Program Files\SimpleFirewall\SimpleFirewall.exe"))  ' not set: nothing hidden
+            Finally
+                FirewallManager.OwnExe = before
+            End Try
+        End Sub
+    End Class
+End Namespace

@@ -132,6 +132,17 @@ Namespace SimpleFirewall
         ''' <summary>Group of the one rule that lets Simple Firewall itself go online; never listed, exported or backed up.</summary>
         Public Const SelfGroup As String = "SimpleFirewall Self"
         Public Const SelfRuleName As String = "VBFW Self - Simple Firewall (outbound)"
+
+        ''' <summary>
+        ''' Simple Firewall's own exe: it is never listed and gets no rules other than its hidden Allow rule (a Block rule
+        ''' for it would win over the Allow). Set by the app at startup; empty in the tests and the guard service.
+        ''' </summary>
+        Public Shared Property OwnExe As String = ""
+
+        Public Shared Function IsOwnExe(programPath As String) As Boolean
+            Return OwnExe <> "" AndAlso Not String.IsNullOrEmpty(programPath) AndAlso
+                   String.Equals(Environment.ExpandEnvironmentVariables(programPath), OwnExe, StringComparison.OrdinalIgnoreCase)
+        End Function
         Private Const LockOutName As String = "VBFW Lockdown (Outbound)"
         Private Const LockInName As String = "VBFW Lockdown (Inbound)"
 
@@ -320,6 +331,7 @@ Namespace SimpleFirewall
                     Catch
                     End Try
                     If Not isOurs AndAlso app = "" AndAlso svc = "" Then Continue For ' only app/service based rules
+                    If IsOwnExe(app) Then Continue For                                  ' Simple Firewall itself: hidden
 
                     Dim info As New RuleInfo With {
                         .Name = CStr(r.Name),
@@ -431,6 +443,7 @@ Namespace SimpleFirewall
             If Not File.Exists(programPath) Then
                 Throw New FileNotFoundException("Program not found.", programPath)
             End If
+            If IsOwnExe(programPath) Then Return        ' Simple Firewall is always allowed by its own hidden rule
             AddRuleCore(BuildName(programPath, inbound, allow), BuildName(programPath, inbound, Not allow),
                         MakeDescription(expiresAt, sessionOnly, Nothing), programPath, "", "", inbound, allow)
         End Sub
@@ -620,6 +633,24 @@ Namespace SimpleFirewall
         ''' <summary>Makes sure exactly one outbound Allow rule exists for this exe (recreated if missing or changed).</summary>
         Public Sub EnsureSelfRule(exePath As String)
             Dim p = Policy()
+
+            ' any other rule for this exe goes (old ones made from a popup, or a Block rule that would win over the Allow)
+            Dim others As New List(Of String)
+            For Each r In p.Rules
+                Try
+                    If CStr(r.Grouping) = SelfGroup Then Continue For
+                    Dim app As String = If(CStr(r.ApplicationName), "")
+                    If app <> "" AndAlso String.Equals(Environment.ExpandEnvironmentVariables(app), exePath, StringComparison.OrdinalIgnoreCase) Then
+                        others.Add(CStr(r.Name))
+                    End If
+                Catch
+                End Try
+            Next
+            For Each n In others
+                Log.Write("Removed the rule """ & n & """ for Simple Firewall itself (it is always allowed by its own rule)")
+                RemoveRule(n)
+            Next
+
             Dim found As Integer = 0
             Dim ok As Boolean = False
             For Each r In p.Rules

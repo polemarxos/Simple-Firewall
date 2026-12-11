@@ -47,7 +47,7 @@ automatically (outgoing only). That auto-allow is careful on purpose: it only ap
 and Program Files folders, and tools that malware likes to abuse (PowerShell, cmd, certutil, mshta, rundll32 and
 others) always ask, even when someone renames them.
 
-*Block risky Windows tools...* (next to the popup mode) blocks internet access for the Windows tools malware likes
+*Block risky tools...* (next to *+ Add rule*) blocks internet access for the Windows tools malware likes
 to use: PowerShell, certutil, mshta, regsvr32, rundll32, the script hosts and a few more. It only lists the ones on
 your PC, and tools people use on purpose (curl, ssh, msiexec) start unticked.
 

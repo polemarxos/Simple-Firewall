@@ -105,12 +105,14 @@ Namespace SimpleFirewall
             Font = New Font("Segoe UI", 9.0F)
             Width = 1180
             Height = 760
-            MinimumSize = New Size(1000, 600)
+            MinimumSize = New Size(1100, 600)        ' room for the filters and both buttons on the right
             StartPosition = FormStartPosition.CenterScreen
             KeyPreview = True
 
             BuildUi()
             BuildTray()
+            ' Simple Firewall's own exe is never listed and only allowed by its hidden rule (not for "dotnet run" builds)
+            If Not Updater.IsDevBuild() Then FirewallManager.OwnExe = _selfPath
             AddHandler _monitor.ConnectionSeen, AddressOf OnConnectionSeen
             AddHandler _monitor.ConnectionLogged, Sub(s, info)
                                                       _connections.AddEntry(info)
@@ -346,7 +348,13 @@ Namespace SimpleFirewall
             UiTheme.StyleButton(btnAddRule, ButtonKind.Primary)
             AddHandler btnAddRule.Click, AddressOf OnAddRule
             pnlAddHost.Controls.Add(btnAddRule)
-            pnlFilters.Controls.AddRange({txtSearch, cboDirFilter, cboActFilter, chkAll, pnlAddHost})
+            ' "Block risky tools..." sits left of "+ Add rule" (the control added last docks outermost)
+            Dim pnlRiskyHost As New Panel() With {.Dock = DockStyle.Right, .Width = 170, .Padding = New Padding(0, 11, 10, 11)}
+            Dim btnRisky As New Button() With {.Text = "Block risky tools...", .Dock = DockStyle.Fill}
+            UiTheme.StyleButton(btnRisky, ButtonKind.Neutral)
+            AddHandler btnRisky.Click, AddressOf OnBlockRiskyTools
+            pnlRiskyHost.Controls.Add(btnRisky)
+            pnlFilters.Controls.AddRange({txtSearch, cboDirFilter, cboActFilter, chkAll, pnlRiskyHost, pnlAddHost})
 
             ' ---------- Popup-mode card ----------
             Dim pnlMode As New Panel() With {.Dock = DockStyle.Top, .Height = 66, .Tag = "card"}
@@ -364,12 +372,7 @@ Namespace SimpleFirewall
             cboMode.Location = New Point(260, 20)
             cboMode.Width = 400
             AddHandler cboMode.SelectedIndexChanged, AddressOf OnModeChanged
-            Dim pnlRiskyHost As New Panel() With {.Dock = DockStyle.Right, .Width = 230, .Padding = New Padding(0, 16, 20, 16)}
-            Dim btnRisky As New Button() With {.Text = "Block risky Windows tools...", .Dock = DockStyle.Fill}
-            UiTheme.StyleButton(btnRisky, ButtonKind.Neutral)
-            AddHandler btnRisky.Click, AddressOf OnBlockRiskyTools
-            pnlRiskyHost.Controls.Add(btnRisky)
-            pnlMode.Controls.AddRange({lblModeTitle, lblModeSub, cboMode, pnlRiskyHost})
+            pnlMode.Controls.AddRange({lblModeTitle, lblModeSub, cboMode})
 
             _pageRules.Controls.Add(pnlContent)
             _pageRules.Controls.Add(pnlActions)

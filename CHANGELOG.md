@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.3
+
+- Simple Firewall no longer appears in the rules list. Older rules for its own exe (for example one made from a popup
+  before 2.5.0) are removed at startup, so only its hidden Allow rule is left and a Block rule can't override it.
+- *Block risky tools...* moved next to *+ Add rule*
+
 ## 2.6.2
 
 - Updates must now be signed: the developer's public key is built in, and an update is only installed when the
