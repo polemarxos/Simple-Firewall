@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1
+
+- Fewer disk writes: the list of allowed programs (`exe-identities.json`) is saved at most once a minute and at exit,
+  instead of after every program that is recorded
+
 ## 2.4.0 - security
 
 - Fixed: a renamed copy of a risky Windows tool (for example `certutil.exe` saved as `update.exe`) was auto-allowed as a

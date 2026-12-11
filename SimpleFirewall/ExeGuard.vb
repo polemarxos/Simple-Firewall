@@ -190,9 +190,29 @@ Namespace SimpleFirewall
 
         ' ---------- storage ----------
 
+        ' Saving is batched: at most one write a minute (plus one at exit), so a first run that records 100 programs
+        ' writes the file once instead of 100 times. Losing an unsaved record is safe: the program is simply checked
+        ' and recorded again.
+        Private _dirty As Boolean
+        Private _saveScheduled As Boolean
+        Private Const SaveDelayMs As Integer = 60000
+
         Private Sub Store(r As ExeRecord)
             SyncLock _lock
                 _records(r.Path) = r
+                _dirty = True
+                If _saveScheduled Then Return
+                _saveScheduled = True
+            End SyncLock
+            Task.Delay(SaveDelayMs).ContinueWith(Sub(t) Flush())
+        End Sub
+
+        ''' <summary>Writes pending changes now (called at exit).</summary>
+        Public Sub Flush()
+            SyncLock _lock
+                _saveScheduled = False
+                If Not _dirty Then Return
+                _dirty = False
                 Save()
             End SyncLock
         End Sub

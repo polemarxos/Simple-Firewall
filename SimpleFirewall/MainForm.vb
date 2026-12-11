@@ -500,6 +500,7 @@ Namespace SimpleFirewall
                 RestoreOutbound()
                 _connections.Shutdown()
                 _usage.Dispose()
+                _exeGuard.Flush()
                 _fw.RemoveExpired(True, True)   ' "until Simple Firewall closes" rules
             Catch ex As Exception
                 Log.Write("Shutdown cleanup failed", ex)
