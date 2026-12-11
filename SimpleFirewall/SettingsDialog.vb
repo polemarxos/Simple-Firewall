@@ -176,7 +176,7 @@ Namespace SimpleFirewall
                                               Close()
                                           End Sub
             pnl.Controls.Add(btnCheckNow)
-            pnl.Controls.Add(MakeNote("Current version: " & Updater.CurrentVersion().ToString(3), y + 6, 24))
+            pnl.Controls.Add(MakeNote("Current version: " & Updater.CurrentVersion().ToString(3) & " - " & SelfCheck.Describe(), y + 6, 24))
             y += 58
 
             ' ----- lockdown -----

@@ -40,6 +40,32 @@ Namespace SimpleFirewall.Tests
             Assert.Equal("", Updater.SimpleNotes("   "))
         End Sub
 
+        Private Const Sums As String =
+            "1111111111111111111111111111111111111111111111111111111111111111  SimpleFirewall-win-x64.zip" & vbCrLf &
+            "2222222222222222222222222222222222222222222222222222222222222222  SimpleFirewall-Setup-2.4.2.exe" & vbCrLf &
+            "ABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD  SimpleFirewall.exe" & vbCrLf
+
+        <Fact>
+        Public Sub HashFromSums_FindsTheExe()
+            Assert.Equal("abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd", Updater.HashFromSums(Sums, "SimpleFirewall.exe"))
+            Assert.Equal("1111111111111111111111111111111111111111111111111111111111111111", Updater.HashFromSums(Sums, "simplefirewall-win-x64.zip"))
+        End Sub
+
+        <Fact>
+        Public Sub HashFromSums_OlderReleasesWithoutTheExe()
+            Assert.Equal("", Updater.HashFromSums("1111111111111111111111111111111111111111111111111111111111111111  SimpleFirewall-win-x64.zip", "SimpleFirewall.exe"))
+            Assert.Equal("", Updater.HashFromSums("", "SimpleFirewall.exe"))
+            Assert.Equal("", Updater.HashFromSums("not a checksum  SimpleFirewall.exe", "SimpleFirewall.exe"))
+        End Sub
+
+        <Fact>
+        Public Sub SelfCheck_Compare()
+            Assert.Equal(SelfCheckResult.Official, SelfCheck.Compare("abcd", "ABCD"))
+            Assert.Equal(SelfCheckResult.Modified, SelfCheck.Compare("abcd", "abce"))
+            Assert.Equal(SelfCheckResult.Unknown, SelfCheck.Compare("abcd", ""))       ' release without an exe checksum, or offline
+            Assert.Equal(SelfCheckResult.Unknown, SelfCheck.Compare("", "abcd"))
+        End Sub
+
         Private Shared Function Release(json As String) As UpdateInfo
             Using doc = JsonDocument.Parse(json)
                 Return Updater.ParseRelease(doc.RootElement)

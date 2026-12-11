@@ -129,6 +129,9 @@ Namespace SimpleFirewall
 
         Public Const GroupName As String = "SimpleFirewall (VB)"
         Public Const LockdownGroup As String = "SimpleFirewall Lockdown"
+        ''' <summary>Group of the one rule that lets Simple Firewall itself go online; never listed, exported or backed up.</summary>
+        Public Const SelfGroup As String = "SimpleFirewall Self"
+        Public Const SelfRuleName As String = "VBFW Self - Simple Firewall (outbound)"
         Private Const LockOutName As String = "VBFW Lockdown (Outbound)"
         Private Const LockInName As String = "VBFW Lockdown (Inbound)"
 
@@ -306,7 +309,7 @@ Namespace SimpleFirewall
             For Each r In p.Rules
                 Try
                     Dim grouping As String = CStr(r.Grouping)
-                    If grouping = LockdownGroup Then Continue For
+                    If grouping = LockdownGroup OrElse grouping = SelfGroup Then Continue For
                     Dim isOurs As Boolean = (grouping = GroupName)
                     If Not includeSystemRules AndAlso Not isOurs Then Continue For
 
@@ -610,6 +613,59 @@ Namespace SimpleFirewall
             Return result
         End Function
 
+        ' =====================================================================
+        '  Simple Firewall's own access (update checks)
+        ' =====================================================================
+
+        ''' <summary>Makes sure exactly one outbound Allow rule exists for this exe (recreated if missing or changed).</summary>
+        Public Sub EnsureSelfRule(exePath As String)
+            Dim p = Policy()
+            Dim found As Integer = 0
+            Dim ok As Boolean = False
+            For Each r In p.Rules
+                Try
+                    If CStr(r.Name) <> SelfRuleName Then Continue For
+                    found += 1
+                    ok = String.Equals(If(CStr(r.ApplicationName), ""), exePath, StringComparison.OrdinalIgnoreCase) AndAlso
+                         CInt(r.Direction) = DIR_OUT AndAlso CInt(r.Action) = ACT_ALLOW AndAlso CBool(r.Enabled) AndAlso
+                         CStr(r.Grouping) = SelfGroup AndAlso CInt(r.Protocol) = PROTO_ANY
+                Catch
+                End Try
+            Next
+            If found = 1 AndAlso ok Then Return
+
+            RemoveSelfRule()
+            Dim rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule"))
+            rule.Name = SelfRuleName
+            rule.Description = "Lets Simple Firewall itself reach the internet (update checks). Managed automatically."
+            rule.Grouping = SelfGroup
+            rule.ApplicationName = exePath
+            rule.Direction = DIR_OUT
+            rule.Action = ACT_ALLOW
+            rule.Protocol = PROTO_ANY
+            rule.Profiles = PROFILES_ALL
+            rule.Enabled = True
+            p.Rules.Add(rule)
+            InvalidateCache()
+        End Sub
+
+        Public Sub RemoveSelfRule()
+            For i As Integer = 1 To 10          ' Remove() deletes one rule per call; there should only ever be one
+                Dim exists As Boolean = False
+                For Each r In Policy().Rules
+                    Try
+                        If CStr(r.Name) = SelfRuleName Then
+                            exists = True
+                            Exit For
+                        End If
+                    Catch
+                    End Try
+                Next
+                If Not exists Then Exit For
+                RemoveRule(SelfRuleName)
+            Next
+        End Sub
+
         ''' <summary>Removes every rule created by this app (used by the uninstaller).</summary>
         Public Function RemoveAllOurRules() As Integer
             Dim names As New List(Of String)
@@ -619,6 +675,7 @@ Namespace SimpleFirewall
             For Each n In names
                 RemoveRule(n)
             Next
+            RemoveSelfRule()
             Return names.Count
         End Function
 

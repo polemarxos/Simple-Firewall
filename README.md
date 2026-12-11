@@ -64,6 +64,12 @@ If another program turns the firewall off or touches the rules Simple Firewall m
 rules are put back the way they were. If you edit these rules yourself in the Windows Firewall console, turn off
 *Undo rule changes made by other programs* in Settings first.
 
+Simple Firewall always lets itself online, so update checks work even in Strict mode. That rule is kept out of the
+list, and it's tied to the app's own file. Two checks keep it from being abused: shortly after starting, the app
+compares its own exe with the checksum published for that version on GitHub, and it keeps an eye on connections
+coming from its own file. If the exe doesn't match the release, or another program runs from the same file location
+and goes online, the rule is removed and you're warned.
+
 The tray icon also shows the state at a glance: grey with a red line when the firewall is off, and an amber dot
 while a popup is waiting for you.
 
@@ -167,6 +173,8 @@ link appears in the status bar and the update window shows a short list of what 
   for example), it keeps trying for up to a minute, and if it still can't, you're told at the next start.
 - Downloads are only accepted from github.com and must match the SHA-256 published with the release. An update
   without a published checksum is never installed automatically.
+- The release's `SHA256SUMS.txt` also lists `SimpleFirewall.exe` itself, which the app uses to check that the copy
+  you're running is the official one (Settings shows the result next to the version).
 - Installing without asking is optional and off by default.
 - Development builds never replace themselves.
 
@@ -210,7 +218,7 @@ sc delete SimpleFirewallGuard
 | Rule backups (last 30) | `%ProgramData%\SimpleFirewall\backups\` |
 | Who signed each allowed program | `%ProgramData%\SimpleFirewall\exe-identities.json` |
 | Lockdown marker, update downloads | `%ProgramData%\SimpleFirewall\` |
-| The rules themselves | Windows Defender Firewall, group `SimpleFirewall (VB)` (lockdown: `SimpleFirewall Lockdown`) |
+| The rules themselves | Windows Defender Firewall, group `SimpleFirewall (VB)` (lockdown: `SimpleFirewall Lockdown`, the app's own rule: `SimpleFirewall Self`) |
 
 Only administrators can change `%ProgramData%\SimpleFirewall`, so a normal program can't tamper with your settings,
 backups or update files.
@@ -236,6 +244,8 @@ backups or update files.
 - The running process is protected against being killed or injected into by ordinary tools. Use *Exit* in the tray
   menu to close it, or start it with `--no-hardening` while debugging.
 - Every Windows tool the app starts is called by its full System32 path, and DLLs are only loaded from System32.
+- The self check catches a damaged, repackaged or patched copy of the exe. An exe that was changed on purpose could
+  also be changed to skip that check, so if you want to be sure about a download, verify it as shown below.
 - Auto-allow trusts a valid Authenticode signature from "Microsoft Corporation". Someone who can install their own
   trusted root certificate on your PC could fake that, but at that point they already control the machine.
 
@@ -245,7 +255,7 @@ Every release file comes with GitHub build provenance, a signed record that it w
 workflow from a specific commit and not uploaded by hand. With the [GitHub CLI](https://cli.github.com/):
 
 ```bat
-gh attestation verify SimpleFirewall-Setup-2.4.0.exe -R polemarxos/Simple-Firewall
+gh attestation verify SimpleFirewall-Setup-2.5.0.exe -R polemarxos/Simple-Firewall
 ```
 
 The build itself uses GitHub Actions pinned to exact commits, a locked NuGet restore and the minimum permissions
@@ -268,6 +278,7 @@ SimpleFirewall/          the app (VB.NET, WinForms)
   GuardService.vb          the lockdown service
   StartupManager.vb        sign-in task and service setup
   Updater.vb               update check, download, checksum, install
+  SelfCheck.vb             checks the running exe against the published checksum
   MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   the windows
 tests/                   automated tests, run on every build
 installer/               Inno Setup script

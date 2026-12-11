@@ -32,6 +32,9 @@ Namespace SimpleFirewall
         Private _known As New HashSet(Of String)
         Private _toast As ToastForm
         Private ReadOnly _exeGuard As New ExeGuard()
+        Private ReadOnly _selfPath As String = Environment.ProcessPath
+        Private ReadOnly _selfPid As Integer = Environment.ProcessId
+        Private _selfBlocked As Boolean          ' set when this exe failed the self check or another process used its path
         Private ReadOnly _burst As New List(Of ConnectionInfo)
         Private ReadOnly _burstTimer As New System.Windows.Forms.Timer() With {.Interval = 1500}
         Private ReadOnly _autoNames As New List(Of String)
@@ -111,7 +114,12 @@ Namespace SimpleFirewall
             AddHandler _monitor.ConnectionSeen, AddressOf OnConnectionSeen
             AddHandler _monitor.ConnectionLogged, Sub(s, info)
                                                       _connections.AddEntry(info)
-                                                      _exeGuard.Observe(info.Path)      ' allowed program replaced?
+                                                      If String.Equals(info.Path, _selfPath, StringComparison.OrdinalIgnoreCase) Then
+                                                          ' only this running app may use its own exe's network access
+                                                          If info.Pid <> 0 AndAlso info.Pid <> _selfPid Then OnSelfPathMisused(info.Pid)
+                                                      Else
+                                                          _exeGuard.Observe(info.Path)  ' allowed program replaced?
+                                                      End If
                                                   End Sub
             AddHandler _exeGuard.Changed, AddressOf OnExeChanged
             _exeGuard.AskForUnsigned = _settings.AskWhenUnsignedAppChanges
@@ -134,6 +142,8 @@ Namespace SimpleFirewall
                 Log.Write("Cleaning up temporary rules failed", ex)
             End Try
             RuleBackups.DailyIfDue(_fw)
+            EnsureSelfRule()
+            StartSelfCheck(15000)
 
             ' lockdown is on: make sure the guard service is still installed
             If _settings.BlockUntilStart Then
@@ -622,6 +632,73 @@ Namespace SimpleFirewall
             Catch ex As Exception
                 Log.Write("Could not read the known rules", ex)
             End Try
+        End Sub
+
+        ' ---------- Simple Firewall's own internet access ----------
+
+        ''' <summary>Simple Firewall always allows itself (hidden rule), unless this copy failed its checks.</summary>
+        Private Sub EnsureSelfRule()
+            If _selfBlocked OrElse Updater.IsDevBuild() Then Return     ' never allow dotnet.exe or a bin\ folder build
+            Try
+                _fw.EnsureSelfRule(_selfPath)
+            Catch ex As Exception
+                Log.Write("Could not create Simple Firewall's own rule", ex)
+            End Try
+        End Sub
+
+        Private Sub StartSelfCheck(delayMs As Integer)
+            Task.Run(Async Function()
+                         Await Task.Delay(delayMs)
+                         Dim r As SelfCheckResult = Await SelfCheck.RunAsync()
+                         Try
+                             If Not IsDisposed AndAlso IsHandleCreated Then BeginInvoke(Sub() AfterSelfCheck(r))
+                         Catch ex As InvalidOperationException
+                         End Try
+                     End Function)
+        End Sub
+
+        Private Sub AfterSelfCheck(r As SelfCheckResult)
+            Log.Write("Self check: " & SelfCheck.Describe())
+            If r <> SelfCheckResult.Modified Then Return
+            _selfBlocked = True
+            Try
+                _fw.RemoveSelfRule()
+            Catch ex As Exception
+                Log.Write("Could not remove Simple Firewall's own rule", ex)
+            End Try
+            Log.Write("SECURITY ALERT: this SimpleFirewall.exe does not match the official release " & Updater.CurrentVersion().ToString(3))
+            ShowProblem("This copy of SimpleFirewall.exe is not the official version " & Updater.CurrentVersion().ToString(3) &
+                        " published on GitHub (its SHA-256 is different). It may have been modified." & vbCrLf & vbCrLf &
+                        "Simple Firewall no longer allows itself to go online. Please download it again from " & Updater.ReleasesPage)
+        End Sub
+
+        Private _selfMisuseReported As Boolean
+
+        Private Sub OnSelfPathMisused(pid As Integer)
+            Try
+                If IsDisposed OrElse Not IsHandleCreated Then Return
+                BeginInvoke(Sub() HandleSelfPathMisused(pid))
+            Catch ex As InvalidOperationException
+            End Try
+        End Sub
+
+        ''' <summary>
+        ''' A different process connected from SimpleFirewall.exe's own path. The app allows only one copy of itself and its
+        ''' guard service never goes online, so the file there was probably replaced: stop allowing that path.
+        ''' </summary>
+        Private Sub HandleSelfPathMisused(pid As Integer)
+            If _selfMisuseReported Then Return
+            _selfMisuseReported = True
+            _selfBlocked = True
+            Try
+                _fw.RemoveSelfRule()
+            Catch ex As Exception
+                Log.Write("Could not remove Simple Firewall's own rule", ex)
+            End Try
+            Log.Write($"SECURITY ALERT: process {pid} connected from Simple Firewall's own path {_selfPath}")
+            ShowProblem($"Another program (process {pid}) ran from Simple Firewall's own file location and went online:" & vbCrLf &
+                        _selfPath & vbCrLf & vbCrLf &
+                        "Simple Firewall stopped allowing that file. Check the folder, scan your PC, and reinstall Simple Firewall from GitHub.")
         End Sub
 
         ' ---------- undo changes other programs make to our rules ----------
@@ -1347,6 +1424,7 @@ Namespace SimpleFirewall
         End Sub
 
         Private Sub Enqueue(info As ConnectionInfo)
+            If String.Equals(info.Path, _selfPath, StringComparison.OrdinalIgnoreCase) Then Return   ' never ask about ourselves
             Dim key As String = info.Key
             If info.IsCovered(_known) OrElse _ignored.Contains(key) OrElse _pending.Contains(key) Then Return
             _pending.Add(key)
@@ -1637,6 +1715,7 @@ Namespace SimpleFirewall
             If _alerts.Count = 0 Then Return
             Dim text As String = If(_alerts.Count = 1, _alerts(0), $"{_alerts.Count} firewall changes by other programs. First: {_alerts(0)}")
             _alerts.Clear()
+            EnsureSelfRule()          ' in case our own rule was deleted or changed too
             If _externalChange Then
                 _externalChange = False
                 Dim healed As Integer = HealRules()
@@ -1667,6 +1746,7 @@ Namespace SimpleFirewall
 
         Private Sub OnUpdateTick(sender As Object, e As EventArgs)
             _updateTimer.Interval = 6 * 60 * 60 * 1000       ' then every 6 hours
+            If SelfCheck.Result = SelfCheckResult.Unknown Then StartSelfCheck(0)   ' was offline at startup
             If _settings.AutoCheckUpdates Then CheckForUpdates(False)
         End Sub
 

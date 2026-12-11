@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.5.0
+
+- Simple Firewall now always allows itself to go online (so update checks also work in Strict mode). The rule is
+  hidden from the list, popups and backups.
+- Self check: shortly after starting, the app compares its own exe with the `SimpleFirewall.exe` checksum published
+  in the release's `SHA256SUMS.txt`. If it doesn't match, it stops allowing itself and warns you. Settings shows the
+  result next to the version.
+- If another process goes online from Simple Firewall's own file location, the app's rule is removed and you are
+  warned (the file there was probably replaced)
+- Releases list `SimpleFirewall.exe` in `SHA256SUMS.txt` and in the build provenance
+
 ## 2.4.1
 
 - Fewer disk writes: the list of allowed programs (`exe-identities.json`) is saved at most once a minute and at exit,

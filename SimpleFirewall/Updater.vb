@@ -202,6 +202,40 @@ Namespace SimpleFirewall
 
         ' ---------- downloading ----------
 
+        ''' <summary>The SHA-256 listed for fileName in a SHA256SUMS.txt text, or "" (lower-case hex).</summary>
+        Public Function HashFromSums(sumsText As String, fileName As String) As String
+            If String.IsNullOrEmpty(sumsText) Then Return ""
+            For Each line In sumsText.Split(New Char() {ChrW(10), ChrW(13)}, StringSplitOptions.RemoveEmptyEntries)
+                Dim m = Regex.Match(line.Trim(), "^([0-9a-fA-F]{64})\s+\*?(.+)$")
+                If m.Success AndAlso m.Groups(2).Value.Trim().Equals(fileName, StringComparison.OrdinalIgnoreCase) Then
+                    Return m.Groups(1).Value.ToLowerInvariant()
+                End If
+            Next
+            Return ""
+        End Function
+
+        ''' <summary>
+        ''' The official SHA-256 of SimpleFirewall.exe for this version, from the SHA256SUMS.txt of its GitHub release.
+        ''' "" when that release lists none (releases before 2.4.2). Throws on network errors.
+        ''' </summary>
+        Public Async Function GetPublishedExeHashAsync(v As Version) As Task(Of String)
+            For Each tag In {v.ToString(3), "v" & v.ToString(3)}
+                Using req As New HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" & Repo & "/releases/tags/" & tag)
+                    req.Headers.Accept.ParseAdd("application/vnd.github+json")
+                    Using resp = Await Http.SendAsync(req)
+                        If resp.StatusCode = Net.HttpStatusCode.NotFound Then Continue For
+                        resp.EnsureSuccessStatusCode()
+                        Using doc = JsonDocument.Parse(Await resp.Content.ReadAsStringAsync())
+                            Dim info As UpdateInfo = ParseRelease(doc.RootElement)
+                            If info Is Nothing OrElse info.SumsUrl = "" Then Return ""
+                            Return HashFromSums(Await Http.GetStringAsync(info.SumsUrl), "SimpleFirewall.exe")
+                        End Using
+                    End Using
+                End Using
+            Next
+            Return ""
+        End Function
+
         Private Async Function LoadChecksumsAsync(info As UpdateInfo) As Task
             If info.SumsUrl = "" Then Return
             If info.InstallerSha256 <> "" AndAlso info.ZipSha256 <> "" Then Return
@@ -244,7 +278,7 @@ Namespace SimpleFirewall
             End Using
         End Function
 
-        Private Function Sha256File(path As String) As String
+        Public Function Sha256File(path As String) As String
             Using fs As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
                 Using sha = SHA256.Create()
                     Return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant()
