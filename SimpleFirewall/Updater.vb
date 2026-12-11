@@ -26,6 +26,7 @@ Namespace SimpleFirewall
         Public ZipName As String = ""
         Public ZipSha256 As String = ""
         Public SumsUrl As String = ""
+        Public SigUrl As String = ""             ' SHA256SUMS.txt.sig: the developer's signature of SHA256SUMS.txt
     End Class
 
     Public Class PreparedUpdate
@@ -44,6 +45,55 @@ Namespace SimpleFirewall
     Public Module Updater
 
         Public Const Repo As String = "polemarxos/Simple-Firewall"
+
+        ''' <summary>
+        ''' Public half (SubjectPublicKeyInfo, base64) of the key that signs SHA256SUMS.txt of every release
+        ''' (tools/NewSigningKey.cs makes one). When it is set, an update is only installed if the release's checksums carry
+        ''' a valid signature made with the matching private key, and the self check trusts only signed checksums.
+        ''' Empty = not set up yet: nothing is required.
+        ''' </summary>
+        Public Const UpdateSigningKey As String = ""
+
+        Public ReadOnly Property SigningRequired As Boolean
+            Get
+                Return UpdateSigningKey <> ""
+            End Get
+        End Property
+
+        ''' <summary>ECDSA P-256 / SHA-256 signature (DER, as made by "openssl dgst -sha256 -sign") of the checksum file.</summary>
+        Public Function VerifySumsSignature(sums As Byte(), signature As Byte(), Optional publicKeyBase64 As String = Nothing) As Boolean
+            Dim key As String = If(publicKeyBase64, UpdateSigningKey)
+            If String.IsNullOrEmpty(key) OrElse sums Is Nothing OrElse signature Is Nothing OrElse signature.Length = 0 Then Return False
+            Try
+                Using ec As ECDsa = ECDsa.Create()
+                    ec.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key), Nothing)
+                    Return ec.VerifyData(sums, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence)
+                End Using
+            Catch
+                Return False
+            End Try
+        End Function
+
+        ''' <summary>
+        ''' Downloads SHA256SUMS.txt. When signing is set up, its signature must be valid, otherwise this throws and nothing
+        ''' from the release is trusted. Returns "" when the release has no checksum file (and signing is not set up).
+        ''' </summary>
+        Public Async Function LoadVerifiedSumsAsync(info As UpdateInfo) As Task(Of String)
+            If info.SumsUrl = "" Then
+                If SigningRequired Then Throw New InvalidDataException("This release has no signed checksums, so it is not trusted.")
+                Return ""
+            End If
+            Dim sums As Byte() = Await Http.GetByteArrayAsync(info.SumsUrl)
+            If SigningRequired Then
+                If info.SigUrl = "" Then Throw New InvalidDataException("This release is not signed with the Simple Firewall signing key, so it is not trusted.")
+                Dim sig As Byte() = Await Http.GetByteArrayAsync(info.SigUrl)
+                If Not VerifySumsSignature(sums, sig) Then
+                    Log.Write("SECURITY ALERT: release " & info.Tag & " has an invalid signature")
+                    Throw New InvalidDataException("The signature of this release is not valid. It may have been tampered with, so it is not trusted.")
+                End If
+            End If
+            Return Text.Encoding.UTF8.GetString(sums)
+        End Function
         Public ReadOnly ReleasesPage As String = "https://github.com/" & Repo & "/releases"
 
         Private ReadOnly Http As HttpClient = CreateClient()
@@ -194,6 +244,8 @@ Namespace SimpleFirewall
                         info.ZipSha256 = sha
                     ElseIf name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) Then
                         info.SumsUrl = url
+                    ElseIf name.Equals("SHA256SUMS.txt.sig", StringComparison.OrdinalIgnoreCase) Then
+                        info.SigUrl = url
                     End If
                 Next
             End If
@@ -227,8 +279,8 @@ Namespace SimpleFirewall
                         resp.EnsureSuccessStatusCode()
                         Using doc = JsonDocument.Parse(Await resp.Content.ReadAsStringAsync())
                             Dim info As UpdateInfo = ParseRelease(doc.RootElement)
-                            If info Is Nothing OrElse info.SumsUrl = "" Then Return ""
-                            Return HashFromSums(Await Http.GetStringAsync(info.SumsUrl), "SimpleFirewall.exe")
+                            If info Is Nothing Then Return ""
+                            Return HashFromSums(Await LoadVerifiedSumsAsync(info), "SimpleFirewall.exe")
                         End Using
                     End Using
                 End Using
@@ -236,23 +288,6 @@ Namespace SimpleFirewall
             Return ""
         End Function
 
-        Private Async Function LoadChecksumsAsync(info As UpdateInfo) As Task
-            If info.SumsUrl = "" Then Return
-            If info.InstallerSha256 <> "" AndAlso info.ZipSha256 <> "" Then Return
-            Try
-                Dim text As String = Await Http.GetStringAsync(info.SumsUrl)
-                For Each line In text.Split(New Char() {ChrW(10), ChrW(13)}, StringSplitOptions.RemoveEmptyEntries)
-                    Dim m = Regex.Match(line.Trim(), "^([0-9a-fA-F]{64})\s+\*?(.+)$")
-                    If Not m.Success Then Continue For
-                    Dim hash As String = m.Groups(1).Value.ToLowerInvariant()
-                    Dim file As String = m.Groups(2).Value.Trim()
-                    If file.Equals(info.InstallerName, StringComparison.OrdinalIgnoreCase) AndAlso info.InstallerSha256 = "" Then info.InstallerSha256 = hash
-                    If file.Equals(info.ZipName, StringComparison.OrdinalIgnoreCase) AndAlso info.ZipSha256 = "" Then info.ZipSha256 = hash
-                Next
-            Catch ex As Exception
-                Log.Write("Could not read SHA256SUMS.txt", ex)
-            End Try
-        End Function
 
         Private Async Function DownloadAsync(url As String, destPath As String, onProgress As Action(Of Integer)) As Task
             If Not IsGithubUrl(url) Then Throw New InvalidOperationException("Refusing to download from " & url)
@@ -301,7 +336,15 @@ Namespace SimpleFirewall
 
         ''' <summary>Downloads the right file for this installation and checks its SHA-256 (Verified = True when it matched).</summary>
         Public Async Function PrepareAsync(info As UpdateInfo, onProgress As Action(Of Integer)) As Task(Of PreparedUpdate)
-            Await LoadChecksumsAsync(info)
+            Dim sums As String = Await LoadVerifiedSumsAsync(info)
+            If SigningRequired Then
+                ' only checksums from the signed file count (GitHub's own asset digest is not used then)
+                info.InstallerSha256 = HashFromSums(sums, info.InstallerName)
+                info.ZipSha256 = HashFromSums(sums, info.ZipName)
+            Else
+                If info.InstallerSha256 = "" Then info.InstallerSha256 = HashFromSums(sums, info.InstallerName)
+                If info.ZipSha256 = "" Then info.ZipSha256 = HashFromSums(sums, info.ZipName)
+            End If
 
             Dim bySetup As Boolean = IsInstalledBySetup()
             Dim url As String, name As String, expected As String
@@ -311,6 +354,9 @@ Namespace SimpleFirewall
                 url = info.ZipUrl : name = info.ZipName : expected = info.ZipSha256
             Else
                 Throw New InvalidOperationException("This release has no download that fits how Simple Firewall is installed here. Open the releases page and update manually.")
+            End If
+            If SigningRequired AndAlso expected = "" Then
+                Throw New InvalidDataException(name & " is not listed in the release's signed checksums, so it is not trusted.")
             End If
 
             SecureStore.Ensure()      ' downloads go to a folder only administrators can write to

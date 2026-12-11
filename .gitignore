@@ -30,3 +30,7 @@ packages/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# private keys must never be committed
+*.pem
+*.key

@@ -24,6 +24,7 @@ Namespace SimpleFirewall
                     Case "restore" : Return "Before restoring a backup"
                     Case "update" : Return "Before updating Simple Firewall"
                     Case "self-heal" : Return "Before undoing changes by another program"
+                    Case "risky-tools" : Return "Before blocking risky Windows tools"
                     Case Else : Return Reason
                 End Select
             End Get

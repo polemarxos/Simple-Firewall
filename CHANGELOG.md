@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.6.0
+
+- New: *Block risky Windows tools...* blocks internet access for the Windows tools malware likes to use
+  (PowerShell, certutil, mshta, regsvr32, rundll32, script hosts and more). Tools people use on purpose
+  (curl, ssh, msiexec) start unticked.
+- Signed releases: `SHA256SUMS.txt` is signed with the developer's key (`SHA256SUMS.txt.sig`). As soon as the key is
+  built into the app, updates and the self check only trust signed checksums.
+- Releases are created as a draft and published once all files are attached, so they also work with GitHub's
+  immutable releases
+
 ## 2.5.0
 
 - Simple Firewall now always allows itself to go online (so update checks also work in Strict mode). The rule is

@@ -47,6 +47,10 @@ automatically (outgoing only). That auto-allow is careful on purpose: it only ap
 and Program Files folders, and tools that malware likes to abuse (PowerShell, cmd, certutil, mshta, rundll32 and
 others) always ask, even when someone renames them.
 
+*Block risky Windows tools...* (next to the popup mode) blocks internet access for the Windows tools malware likes
+to use: PowerShell, certutil, mshta, regsvr32, rundll32, the script hosts and a few more. It only lists the ones on
+your PC, and tools people use on purpose (curl, ssh, msiexec) start unticked.
+
 ### Allowed programs are watched
 
 Rules in Windows Firewall follow the program's path. If something replaces an allowed program with another file,
@@ -173,6 +177,8 @@ link appears in the status bar and the update window shows a short list of what 
   for example), it keeps trying for up to a minute, and if it still can't, you're told at the next start.
 - Downloads are only accepted from github.com and must match the SHA-256 published with the release. An update
   without a published checksum is never installed automatically.
+- Releases are signed: `SHA256SUMS.txt` comes with `SHA256SUMS.txt.sig`, made with the developer's key. Once the
+  app has that key built in, it refuses any update whose checksums aren't signed with it.
 - The release's `SHA256SUMS.txt` also lists `SimpleFirewall.exe` itself, which the app uses to check that the copy
   you're running is the official one (Settings shows the result next to the version).
 - Installing without asking is optional and off by default.
@@ -190,6 +196,18 @@ The workflow runs the tests, builds the zip and the installer, writes `SHA256SUM
 creates the release with that version's CHANGELOG section as its text. A failing test stops everything, and a push
 that keeps the same version only builds. You can also start a release from *Actions > Build > Run workflow*, or by
 pushing a tag like `v2.5.0`.
+
+The checksums are signed with the key in the repository secret `UPDATE_SIGNING_KEY`. Only the release step can read
+it, not the build step. To set it up (or replace it):
+
+1. Run `dotnet run tools/NewSigningKey.cs`. It saves a new private key to your Desktop and prints the public key.
+2. Add the private key as the secret `UPDATE_SIGNING_KEY` (Settings > Secrets and variables > Actions), keep a copy
+   somewhere safe and offline, and delete it from the Desktop.
+3. Put the public key in `UpdateSigningKey` in `SimpleFirewall/Updater.vb` and release.
+
+If the secret is missing, or doesn't match the key in `Updater.vb`, the release step stops and nothing is published.
+Don't lose the key: installed copies only accept updates signed with it, so a new key means everyone has to download
+the next version by hand once.
 
 NuGet versions are locked in `SimpleFirewall/packages.lock.json`. After changing packages, regenerate it with
 `dotnet restore SimpleFirewall/SimpleFirewall.vbproj -r win-x64 --force-evaluate` (don't leave out `-r win-x64`) and
@@ -244,6 +262,9 @@ backups or update files.
 - The running process is protected against being killed or injected into by ordinary tools. Use *Exit* in the tray
   menu to close it, or start it with `--no-hardening` while debugging.
 - Every Windows tool the app starts is called by its full System32 path, and DLLs are only loaded from System32.
+- Signed updates protect against changed release files and against a hijacked build tool. They don't protect
+  against someone who takes over the GitHub account, because the signing key is stored there so releases can stay
+  automatic. Two-factor login on GitHub is what protects against that.
 - The self check catches a damaged, repackaged or patched copy of the exe. An exe that was changed on purpose could
   also be changed to skip that check, so if you want to be sure about a download, verify it as shown below.
 - Auto-allow trusts a valid Authenticode signature from "Microsoft Corporation". Someone who can install their own
@@ -255,7 +276,7 @@ Every release file comes with GitHub build provenance, a signed record that it w
 workflow from a specific commit and not uploaded by hand. With the [GitHub CLI](https://cli.github.com/):
 
 ```bat
-gh attestation verify SimpleFirewall-Setup-2.5.0.exe -R polemarxos/Simple-Firewall
+gh attestation verify SimpleFirewall-Setup-2.6.0.exe -R polemarxos/Simple-Firewall
 ```
 
 The build itself uses GitHub Actions pinned to exact commits, a locked NuGet restore and the minimum permissions
@@ -279,10 +300,12 @@ SimpleFirewall/          the app (VB.NET, WinForms)
   StartupManager.vb        sign-in task and service setup
   Updater.vb               update check, download, checksum, install
   SelfCheck.vb             checks the running exe against the published checksum
+  RiskyTools.vb            the list of risky Windows tools
   MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   the windows
 tests/                   automated tests, run on every build
 installer/               Inno Setup script
 tools/make_icons.py      draws the app and tray icons (Python with cairocffi and Pillow)
+tools/NewSigningKey.cs   creates the release signing key
 docs/                    icon and screenshots used here
 build-installer.bat      local build of the exe and the setup
 ```

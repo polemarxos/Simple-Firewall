@@ -33,6 +33,9 @@ Namespace SimpleFirewall
                 If OwnSha256 = "" Then OwnSha256 = Await Task.Run(Function() Updater.Sha256File(Environment.ProcessPath))
                 Dim official As String = Await Updater.GetPublishedExeHashAsync(Updater.CurrentVersion())
                 Result = Compare(OwnSha256, official)
+            Catch ex As IO.InvalidDataException
+                Log.Write("Self check: " & ex.Message)          ' e.g. the release's signature is not valid
+                If Result <> SelfCheckResult.Official AndAlso Result <> SelfCheckResult.Modified Then Result = SelfCheckResult.Unknown
             Catch ex As Exception
                 Log.Write("Self check: could not reach GitHub", ex)
                 If Result <> SelfCheckResult.Official AndAlso Result <> SelfCheckResult.Modified Then Result = SelfCheckResult.Unknown

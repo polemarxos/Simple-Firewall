@@ -364,7 +364,12 @@ Namespace SimpleFirewall
             cboMode.Location = New Point(260, 20)
             cboMode.Width = 400
             AddHandler cboMode.SelectedIndexChanged, AddressOf OnModeChanged
-            pnlMode.Controls.AddRange({lblModeTitle, lblModeSub, cboMode})
+            Dim pnlRiskyHost As New Panel() With {.Dock = DockStyle.Right, .Width = 230, .Padding = New Padding(0, 16, 20, 16)}
+            Dim btnRisky As New Button() With {.Text = "Block risky Windows tools...", .Dock = DockStyle.Fill}
+            UiTheme.StyleButton(btnRisky, ButtonKind.Neutral)
+            AddHandler btnRisky.Click, AddressOf OnBlockRiskyTools
+            pnlRiskyHost.Controls.Add(btnRisky)
+            pnlMode.Controls.AddRange({lblModeTitle, lblModeSub, cboMode, pnlRiskyHost})
 
             _pageRules.Controls.Add(pnlContent)
             _pageRules.Controls.Add(pnlActions)
@@ -1144,6 +1149,33 @@ Namespace SimpleFirewall
             Catch ex As Exception
                 MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
+        End Sub
+
+        ' ---------- risky Windows tools ----------
+
+        Private Sub OnBlockRiskyTools(sender As Object, e As EventArgs)
+            Dim tools As List(Of RiskyTool) = RiskyTools.Find(Environment.GetFolderPath(Environment.SpecialFolder.Windows))
+            Dim blocked As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            For Each r In _fw.GetRules(False)
+                If r.IsOurs AndAlso r.Direction = "Outbound" AndAlso r.Action = "Block" AndAlso r.Program <> "" Then blocked.Add(r.Program)
+            Next
+            Dim chosen As List(Of String)
+            Using dlg As New RiskyToolsDialog(tools, blocked)
+                If dlg.ShowDialog(Me) <> DialogResult.OK OrElse dlg.Selected.Count = 0 Then Return
+                chosen = dlg.Selected
+            End Using
+            RuleBackups.TryCreate(_fw, "risky-tools")
+            Dim done As Integer = 0
+            For Each p In chosen
+                Try
+                    _fw.AddRule(p, False, False)
+                    done += 1
+                Catch ex As Exception
+                    Log.Write("Could not block " & p, ex)
+                End Try
+            Next
+            _flash = $"Blocked internet access for {done} Windows tool(s)"
+            RefreshAll()
         End Sub
 
         ' ---------- backups ----------

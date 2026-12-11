@@ -29,6 +29,7 @@
     <Compile Include="..\..\SimpleFirewall\FileTrust.vb" Link="App\FileTrust.vb" />
     <Compile Include="..\..\SimpleFirewall\ExeGuard.vb" Link="App\ExeGuard.vb" />
     <Compile Include="..\..\SimpleFirewall\SelfCheck.vb" Link="App\SelfCheck.vb" />
+    <Compile Include="..\..\SimpleFirewall\RiskyTools.vb" Link="App\RiskyTools.vb" />
   </ItemGroup>
 
   <ItemGroup>

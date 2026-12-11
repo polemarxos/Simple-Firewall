@@ -166,15 +166,62 @@ jobs:
           name: SimpleFirewall
           path: dist
 
+      # Signs SHA256SUMS.txt with the developer key (secret UPDATE_SIGNING_KEY, made with tools/NewSigningKey.cs).
+      # Only this job sees the key: the build job, which runs third-party tools, never does. Installed copies with a
+      # key in Updater.vb only accept releases whose checksums carry a valid signature.
+      - name: Sign the checksums
+        if: steps.check.outputs.skip == 'false'
+        env:
+          SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          expected=$(sed -n 's/.*Public Const UpdateSigningKey As String = "\(.*\)".*/\1/p' SimpleFirewall/Updater.vb)
+          if [ -z "$SIGNING_KEY" ]; then
+            if [ -n "$expected" ]; then
+              echo "::error::The secret UPDATE_SIGNING_KEY is missing, but the app only accepts signed updates."
+              exit 1
+            fi
+            echo "::warning::UPDATE_SIGNING_KEY is not set, so this release is not signed."
+            exit 0
+          fi
+          umask 077
+          k="$RUNNER_TEMP/signing-key.pem"
+          printf '%s\n' "$SIGNING_KEY" | tr -d '\r' > "$k"
+          actual=$(openssl pkey -in "$k" -pubout -outform DER | base64 -w0)
+          if [ -n "$expected" ] && [ "$actual" != "$expected" ]; then
+            shred -u "$k"
+            echo "::error::The key in UPDATE_SIGNING_KEY does not match UpdateSigningKey in Updater.vb. Nothing was released."
+            exit 1
+          fi
+          openssl dgst -sha256 -sign "$k" -out dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
+          shred -u "$k"
+          printf '%s' "$actual" | base64 -d | openssl pkey -pubin -inform DER -out "$RUNNER_TEMP/pub.pem"
+          openssl dgst -sha256 -verify "$RUNNER_TEMP/pub.pem" -signature dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
+          if [ -z "$expected" ]; then
+            echo "::notice::Signed. Public key for UpdateSigningKey in Updater.vb: $actual"
+          fi
+
+      # Made as a draft first and published once every file is attached, so it also works with immutable releases
+      # (where files can't be added after publishing).
       - name: Create GitHub release
+        id: release
         if: steps.check.outputs.skip == 'false'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || needs.build.outputs.version }}
           name: Simple Firewall ${{ needs.build.outputs.version }}
           target_commitish: ${{ github.sha }}
+          draft: true
           files: |
             dist/SimpleFirewall-win-x64.zip
             dist/installer-output/SimpleFirewall-Setup-*.exe
             dist/SHA256SUMS.txt
+            dist/SHA256SUMS.txt.sig
           body_path: notes.md
+
+      - name: Publish the release
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.release.outputs.id }}
+        run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true --jq '"Published " + .tag_name'
