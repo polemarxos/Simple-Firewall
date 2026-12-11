@@ -23,6 +23,8 @@ Namespace SimpleFirewall
 
         Private ReadOnly chkStartup As New CheckBox()
         Private ReadOnly chkLockdown As New CheckBox()
+        Private _startupNote As Label
+        Private Const StartupNoteText As String = "Runs minimised in the tray with administrator rights (a scheduled task, so no UAC prompt at sign-in)."
         Private ReadOnly chkTrack As New CheckBox()
         Private ReadOnly chkMonitor As New CheckBox()
         Private ReadOnly chkAutoMs As New CheckBox()
@@ -79,7 +81,8 @@ Namespace SimpleFirewall
             chkStartup.Location = New Point(22, y)
             chkStartup.Checked = startupEnabled OrElse settings.BlockUntilStart
             pnl.Controls.Add(chkStartup)
-            pnl.Controls.Add(MakeNote("Runs minimised in the tray with administrator rights (a scheduled task, so no UAC prompt at sign-in).", y + 24, 40))
+            _startupNote = MakeNote(StartupNoteText, y + 24, 40)
+            pnl.Controls.Add(_startupNote)
             y += 70
 
             ' ----- theme -----
@@ -137,7 +140,7 @@ Namespace SimpleFirewall
             chkAutoMs.Location = New Point(22, y)
             chkAutoMs.Checked = settings.AutoAllowMicrosoft
             pnl.Controls.Add(chkAutoMs)
-            pnl.Controls.Add(MakeNote("The signature is verified first (about a second). Incoming connections and tools that malware often abuses " &
+            pnl.Controls.Add(MakeNote("The signature is verified first. Incoming connections and tools that malware often abuses " &
                                       "(PowerShell, cmd, certutil, rundll32, ...) still ask. Makes Strict mode usable out of the box.", y + 24, 56))
             y += 88
 
@@ -220,7 +223,7 @@ Namespace SimpleFirewall
             AcceptButton = btnOk
             CancelButton = btnCancel
 
-            chkStartup.Enabled = Not settings.BlockUntilStart
+            UpdateStartupLock(settings.BlockUntilStart)
             Controls.Add(pnl)
             Controls.Add(pnlButtons)
             UiTheme.Apply(Me)
@@ -258,12 +261,16 @@ Namespace SimpleFirewall
         End Sub
 
         Private Sub OnLockdownChanged(sender As Object, e As EventArgs)
-            If chkLockdown.Checked Then
-                chkStartup.Checked = True
-                chkStartup.Enabled = False
-            Else
-                chkStartup.Enabled = True
-            End If
+            If chkLockdown.Checked Then chkStartup.Checked = True
+            UpdateStartupLock(chkLockdown.Checked)
+        End Sub
+
+        ''' <summary>Lockdown needs the app to start at sign-in, so the box is locked on then - and the note says why.</summary>
+        Private Sub UpdateStartupLock(lockdownOn As Boolean)
+            chkStartup.Enabled = Not lockdownOn
+            _startupNote.Text = If(lockdownOn,
+                StartupNoteText & " Locked on while Lockdown (below) is on, because Lockdown needs it.",
+                StartupNoteText)
         End Sub
     End Class
 End Namespace

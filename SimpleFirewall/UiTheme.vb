@@ -1,3 +1,4 @@
+Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
@@ -169,20 +170,25 @@ Namespace SimpleFirewall
         End Function
 
         ' ---------- misc helpers ----------
-        Private _trayIcon As Icon
+        Private ReadOnly _trayIcons As New Dictionary(Of String, Icon)(StringComparer.OrdinalIgnoreCase)
 
-        ''' <summary>Tray icon in the exact small-icon size of this screen (16 px at 100 %, 20 at 125 %, 24 at 150 %...).</summary>
-        Public Function TrayIcon() As Icon
-            If _trayIcon Is Nothing Then
-                Try
-                    Using s = GetType(UiTheme).Assembly.GetManifestResourceStream("app.ico")
-                        If s IsNot Nothing Then _trayIcon = New Icon(s, SystemInformation.SmallIconSize)
-                    End Using
-                Catch
-                End Try
-                If _trayIcon Is Nothing Then _trayIcon = AppIcon()
-            End If
-            Return _trayIcon
+        ''' <summary>
+        ''' Tray icon in the exact small-icon size of this screen (16 px at 100 %, 20 at 125 %, 24 at 150 %...).
+        ''' resourceName: "app.ico" (firewall on), "tray-off.ico" (firewall off) or "tray-alert.ico" (a popup is waiting).
+        ''' </summary>
+        Public Function TrayIcon(Optional resourceName As String = "app.ico") As Icon
+            Dim ic As Icon = Nothing
+            If _trayIcons.TryGetValue(resourceName, ic) Then Return ic
+            Try
+                Using s = GetType(UiTheme).Assembly.GetManifestResourceStream(resourceName)
+                    If s IsNot Nothing Then ic = New Icon(s, SystemInformation.SmallIconSize)
+                End Using
+            Catch ex As Exception
+                Log.Write("Could not load tray icon " & resourceName, ex)
+            End Try
+            If ic Is Nothing Then ic = AppIcon()
+            _trayIcons(resourceName) = ic
+            Return ic
         End Function
 
         Public Function AppIcon() As Icon

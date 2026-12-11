@@ -25,8 +25,9 @@ Namespace SimpleFirewall
 
     ''' <summary>
     ''' Publisher / Authenticode signature / SHA-256 of a program file.
-    ''' The signature check uses PowerShell's Get-AuthenticodeSignature because it also understands
-    ''' catalog-signed Windows files. Results are cached; Verify() blocks, so call it from a background thread.
+    ''' The signature is checked with Windows' WinVerifyTrust (embedded signatures and catalog-signed Windows files);
+    ''' PowerShell's Get-AuthenticodeSignature is only the fallback if that fails. Results are cached; Verify() blocks,
+    ''' so call it from a background thread.
     ''' </summary>
     Public Module FileTrust
 
@@ -65,7 +66,7 @@ Namespace SimpleFirewall
             Return res
         End Function
 
-        ''' <summary>Full check. Blocking (starts PowerShell and hashes the file): call from a background thread.</summary>
+        ''' <summary>Full check. Blocking (signature check and file hash): call from a background thread.</summary>
         Public Function Verify(programPath As String) As TrustResult
             Dim lz As Lazy(Of TrustResult) = _cache.GetOrAdd(KeyFor(programPath),
                 Function(k) New Lazy(Of TrustResult)(Function() DoVerify(programPath)))
@@ -112,6 +113,22 @@ Namespace SimpleFirewall
         End Function
 
         Private Sub CheckSignature(programPath As String, res As TrustResult)
+            Try
+                Dim sig As SignatureInfo = Authenticode.Check(programPath)
+                res.Status = sig.Status
+                res.RawStatus = sig.RawStatus
+                res.Subject = sig.Subject
+                res.Publisher = ExtractName(res.Subject)
+                res.IsMicrosoft = (res.Status = "Valid" AndAlso
+                                   res.Subject.IndexOf("O=Microsoft Corporation", StringComparison.OrdinalIgnoreCase) >= 0)
+                Return
+            Catch ex As Exception
+                Log.Write("WinVerifyTrust check failed, trying PowerShell for " & programPath, ex)
+            End Try
+            CheckSignaturePowerShell(programPath, res)
+        End Sub
+
+        Private Sub CheckSignaturePowerShell(programPath As String, res As TrustResult)
             Dim script As String =
                 "$ErrorActionPreference='Stop'; " &
                 "$s = Get-AuthenticodeSignature -LiteralPath '" & programPath.Replace("'", "''") & "'; " &
@@ -123,6 +140,7 @@ Namespace SimpleFirewall
             }
             Using p = Process.Start(psi)
                 Dim readTask = p.StandardOutput.ReadToEndAsync()
+                Dim errTask = p.StandardError.ReadToEndAsync()
                 If Not p.WaitForExit(25000) Then
                     Try
                         p.Kill()

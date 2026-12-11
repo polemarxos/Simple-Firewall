@@ -147,6 +147,18 @@ Namespace SimpleFirewall
             _expireTimer.Start()
             StartFirewallWatcher()
             If _settings.AutoCheckUpdates Then _updateTimer.Start()      ' first check 20 seconds after startup
+            If Updater.TakeUpdateFailure() Then
+                ' shown a moment later, when the window / tray icon is up
+                Dim t As New System.Windows.Forms.Timer() With {.Interval = 3000}
+                AddHandler t.Tick, Sub()
+                                       t.Stop()
+                                       t.Dispose()
+                                       ShowProblem("The last update could not be installed because SimpleFirewall.exe was in use " &
+                                                   "(for example by an antivirus scan). You are still on version " &
+                                                   Updater.CurrentVersion().ToString(3) & ". Please try the update again.")
+                                   End Sub
+                t.Start()
+            End If
         End Sub
 
         ' =====================================================================
@@ -602,6 +614,7 @@ Namespace SimpleFirewall
         Private Sub UpdateStatus()
             Try
                 Dim isOn As Boolean = _fw.IsFirewallEnabled()
+                _firewallOn = isOn
                 pillStatus.Text = If(isOn, "Firewall ON", "Firewall OFF")
                 pillStatus.PillColor = If(isOn, UiTheme.Green, UiTheme.Red)
                 btnFwToggle.Text = If(isOn, "Turn off", "Turn on")
@@ -609,6 +622,18 @@ Namespace SimpleFirewall
                 pillStatus.Text = "Unknown"
                 pillStatus.PillColor = Color.Gray
             End Try
+            UpdateTrayIcon()
+        End Sub
+
+        Private _firewallOn As Boolean = True
+        Private _trayState As String = ""
+
+        ''' <summary>Tray icon shows the state: grey with a red slash when the firewall is off, an amber dot while a popup waits.</summary>
+        Private Sub UpdateTrayIcon()
+            Dim state As String = If(Not _firewallOn, "tray-off.ico", If(_pending.Count > 0, "tray-alert.ico", "app.ico"))
+            If state = _trayState Then Return
+            _trayState = state
+            _tray.Icon = UiTheme.TrayIcon(state)
         End Sub
 
         Private Sub UpdateModeStatus()
@@ -1249,6 +1274,7 @@ Namespace SimpleFirewall
             Dim key As String = info.Key
             If info.IsCovered(_known) OrElse _ignored.Contains(key) OrElse _pending.Contains(key) Then Return
             _pending.Add(key)
+            UpdateTrayIcon()
 
             ' Microsoft-signed apps: check the signature in the background first, then allow silently or ask
             If _settings.AutoAllowMicrosoft AndAlso Not info.Inbound Then
@@ -1272,6 +1298,7 @@ Namespace SimpleFirewall
         Private Sub AfterTrust(info As ConnectionInfo, tr As TrustResult)
             If info.IsCovered(_known) Then
                 _pending.Remove(info.Key)
+                UpdateTrayIcon()
                 Return
             End If
             If FileTrust.CanAutoAllow(info.Path, tr) Then
@@ -1317,6 +1344,7 @@ Namespace SimpleFirewall
         Private Sub OnToastDecided(sender As Object, d As ToastDecision)
             ApplyDecision(d.Info, d)
             _pending.Remove(d.Info.Key)
+            UpdateTrayIcon()
         End Sub
 
         Private Sub OnToastClosed(sender As Object, e As FormClosedEventArgs)
@@ -1325,6 +1353,7 @@ Namespace SimpleFirewall
                 For Each info In t.Remaining()      ' closed without an answer = "decide later"
                     _ignored.Add(info.Key)
                     _pending.Remove(info.Key)
+                    UpdateTrayIcon()
                 Next
             End If
             If Object.ReferenceEquals(t, _toast) Then _toast = Nothing
@@ -1407,6 +1436,7 @@ Namespace SimpleFirewall
                 Return
             End Try
             _pending.Remove(info.Key)
+            UpdateTrayIcon()
         End Sub
 
         Private Sub OnAutoTimer(sender As Object, e As EventArgs)

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.0
+
+- New icon: a simpler shield with a brick wall that stays clear at small sizes
+- The tray icon shows the state: grey with a red slash when the firewall is off, an amber dot while a popup is waiting
+- Fixed: programs started from a network share or mapped network drive never got a popup (in Strict mode they were blocked silently)
+- Faster signature check: Windows' own check is used instead of starting PowerShell for every new app (PowerShell is only the fallback)
+- Standalone updates: if the exe is still in use (for example during an antivirus scan) the update keeps trying for up to a minute
+  instead of failing silently; if it still can't, you are told at the next start
+- Settings explains why "Start with Windows" is locked on while Lockdown is on
+
 ## 2.2.0
 
 - **Rule backups**: your rules are saved automatically once a day and before imports, deleting rules, removing missing

@@ -42,6 +42,7 @@ what your PC is talking to.
 - **Data usage tab** - bytes downloaded/uploaded per app (last hour, 7 days, 30 days) with charts.
 - **Lockdown** - optionally keep *all* network traffic blocked whenever Simple Firewall is not running
   (boot, crash, shutdown), using a small Windows service as a guard.
+- **Tray icon shows the state** - grey with a red slash when the firewall is off, an amber dot while a popup waits.
 - **Start with Windows** (minimised to the tray), light / dark / system theme, installer.
 - **Updates** - checks the GitHub releases of this repository and can install new versions
   (see [Updates](#updates)).
@@ -201,7 +202,8 @@ SimpleFirewall/        VB.NET WinForms project
   FirewallManager.vb     Windows Firewall COM wrapper (rules, lockdown, cache, import/export)
   ConnectionMonitor.vb   Security-log (5156/5157) watcher for popups and history
   ToastForm.vb           grouped, non-modal toast
-  FileTrust.vb           signature / publisher / SHA-256 check
+  FileTrust.vb           publisher / signature / SHA-256 check
+  Authenticode.vb        signature check with WinVerifyTrust (embedded and catalog signatures)
   UsageTracker.vb        ETW data usage
   GuardService.vb        lockdown guard service
   StartupManager.vb      sign-in task + guard service installation
@@ -212,6 +214,7 @@ tests/                 automated tests (xUnit), run by every GitHub build
 installer/             Inno Setup script
 .github/workflows/     build, tests + automatic release
 docs/                  icon and screenshots for this README
+tools/make_icons.py    draws app.ico and the tray icons (python, cairocffi, Pillow)
 build-installer.bat    publish + installer build
 ```
 

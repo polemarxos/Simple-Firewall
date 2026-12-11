@@ -25,6 +25,7 @@
     <Compile Include="..\..\SimpleFirewall\AppSettings.vb" Link="App\AppSettings.vb" />
     <Compile Include="..\..\SimpleFirewall\Log.vb" Link="App\Log.vb" />
     <Compile Include="..\..\SimpleFirewall\GuardService.vb" Link="App\GuardService.vb" />
+    <Compile Include="..\..\SimpleFirewall\Authenticode.vb" Link="App\Authenticode.vb" />
   </ItemGroup>
 
   <ItemGroup>

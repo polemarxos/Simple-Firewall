@@ -244,6 +244,26 @@ Namespace SimpleFirewall
 
         ' ---------- \device\harddiskvolumeN\... -> C:\... ----------
 
+        ''' <summary>\device\mup\server\share\app.exe -> \\server\share\app.exe (Nothing when it is not a network path).</summary>
+        Public Shared Function NetworkPathToUnc(p As String) As String
+            If String.IsNullOrEmpty(p) Then Return Nothing
+            For Each prefix In {"\device\mup\", "\device\lanmanredirector\"}
+                If p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) Then
+                    Dim rest As String = p.Substring(prefix.Length)
+                    ' the old redirector form has a ";Z:000000000001234" part before the server name
+                    If rest.StartsWith(";") Then
+                        Dim cut As Integer = rest.IndexOf("\"c)
+                        If cut < 0 Then Return Nothing
+                        rest = rest.Substring(cut + 1)
+                    End If
+                    ' needs at least server\share\file
+                    If rest.Split("\"c).Length < 3 Then Return Nothing
+                    Return "\\" & rest
+                End If
+            Next
+            Return Nothing
+        End Function
+
         Private Sub BuildDeviceMap()
             SyncLock _mapLock
                 _deviceMap.Clear()
@@ -260,6 +280,9 @@ Namespace SimpleFirewall
 
         Private Function ToDosPath(p As String) As String
             If Not p.StartsWith("\device\", StringComparison.OrdinalIgnoreCase) Then Return p
+            ' programs started from a network share (also mapped drives such as Z:) arrive as \device\mup\server\share\...
+            Dim unc As String = NetworkPathToUnc(p)
+            If unc IsNot Nothing Then Return unc
             For attempt As Integer = 0 To 1
                 SyncLock _mapLock
                     For Each kv In _deviceMap

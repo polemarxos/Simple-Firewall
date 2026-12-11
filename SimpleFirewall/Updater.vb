@@ -332,15 +332,58 @@ Namespace SimpleFirewall
             StartCmd(ping & " -n 3 127.0.0.1 >nul & start """" """ & installerPath & """ /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /UPDATE=1")
         End Sub
 
-        ''' <summary>Portable copy: after this program exits, replace the exe with the new one and start it again.</summary>
+        ''' <summary>Written by the swap script when the exe could not be replaced; read (and removed) at the next start.</summary>
+        Private Function FailedMarker() As String
+            Return Path.Combine(SecureStore.Folder(), "update-failed.txt")
+        End Function
+
+        ''' <summary>True (once) when the last standalone update could not replace the exe.</summary>
+        Public Function TakeUpdateFailure() As Boolean
+            Try
+                Dim f As String = FailedMarker()
+                If Not File.Exists(f) Then Return False
+                File.Delete(f)
+                Return True
+            Catch
+                Return False
+            End Try
+        End Function
+
+        ''' <summary>
+        ''' Portable copy: after this program exits, replace the exe with the new one and start it again. The exe can stay
+        ''' locked for a while (antivirus scan, slow exit), so the move is retried for up to a minute; if it still fails,
+        ''' the old version is started again and told so (update-failed.txt).
+        ''' </summary>
         Public Sub LaunchPortableSwap(newExe As String)
-            Dim cur As String = Environment.ProcessPath
-            Dim svc As String = GuardConfig.ServiceName
-            Dim ping As String = """" & SysPaths.System32("ping.exe") & """"
-            Dim sc As String = """" & SysPaths.System32("sc.exe") & """"
-            StartCmd(ping & " -n 3 127.0.0.1 >nul & " & sc & " stop " & svc & " >nul 2>&1 & " & ping & " -n 4 127.0.0.1 >nul" &
-                     " & move /y """ & newExe & """ """ & cur & """ >nul" &
-                     " & " & sc & " start " & svc & " >nul 2>&1 & start """" """ & cur & """ --tray")
+            ' the paths go in environment variables: a .cmd file is read in the OEM code page, so Greek or other
+            ' non-ASCII folder names written into it would break; environment variables keep them intact
+            Dim lines As String() = {
+                "@echo off",
+                """%SFW_PING%"" -n 3 127.0.0.1 >nul",
+                """%SFW_SC%"" stop %SFW_SVC% >nul 2>&1",
+                "set /a n=0",
+                ":retry",
+                """%SFW_PING%"" -n 3 127.0.0.1 >nul",
+                "move /y ""%SFW_NEW%"" ""%SFW_CUR%"" >nul 2>&1 && goto ok",
+                "set /a n+=1",
+                "if %n% lss 30 goto retry",
+                "echo failed> ""%SFW_MARK%""",
+                ":ok",
+                """%SFW_SC%"" start %SFW_SVC% >nul 2>&1",
+                "start """" ""%SFW_CUR%"" --tray"}
+            ' the script lives in the update folder, which only administrators can change
+            Dim script As String = Path.Combine(Path.GetDirectoryName(newExe), "swap.cmd")
+            File.WriteAllLines(script, lines, Text.Encoding.ASCII)
+            Dim psi As New ProcessStartInfo(SysPaths.System32("cmd.exe"), "/d /c """ & script & """") With {
+                .CreateNoWindow = True, .UseShellExecute = False, .WorkingDirectory = Environment.SystemDirectory
+            }
+            psi.Environment("SFW_PING") = SysPaths.System32("ping.exe")
+            psi.Environment("SFW_SC") = SysPaths.System32("sc.exe")
+            psi.Environment("SFW_SVC") = GuardConfig.ServiceName
+            psi.Environment("SFW_NEW") = newExe
+            psi.Environment("SFW_CUR") = Environment.ProcessPath
+            psi.Environment("SFW_MARK") = FailedMarker()
+            Process.Start(psi)
         End Sub
     End Module
 End Namespace
