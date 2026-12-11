@@ -32,9 +32,9 @@
 
   <ItemGroup>
     <!-- EventLogWatcher, used by ConnectionMonitor.vb (part of the Windows desktop runtime in the app) -->
-    <PackageReference Include="System.Diagnostics.EventLog" Version="10.*" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="11.*" />
     <!-- ServiceBase, used by GuardService.vb -->
-    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.*" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.*" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
     <PackageReference Include="xunit" Version="2.*" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.*" />
