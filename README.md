@@ -1,4 +1,9 @@
+<p align="center"><img src="docs/icon.png" alt="Simple Firewall icon" width="128"></p>
+
 # Simple Firewall
+
+[![Build](https://github.com/polemarxos/Simple-Firewall/actions/workflows/build.yml/badge.svg)](https://github.com/polemarxos/Simple-Firewall/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/polemarxos/Simple-Firewall)](https://github.com/polemarxos/Simple-Firewall/releases/latest)
 
 A friendly desktop front-end for the **Windows 11 / Windows 10 firewall**, written in VB.NET (.NET 10, WinForms).
 Allow or block **incoming and outgoing connections per application**, get asked when a new app connects, and see
@@ -109,13 +114,21 @@ When a newer version exists, a link appears in the status bar.
 
 ### Publishing a release (maintainers)
 
-Pin the NuGet package versions once: `dotnet restore SimpleFirewall/SimpleFirewall.vbproj -r win-x64`, then commit the
-generated `SimpleFirewall/packages.lock.json`. CI then restores in locked mode (delete the file if you want to
-update packages; Dependabot proposes updates).
+Releases are made **automatically** by GitHub Actions (`.github/workflows/build.yml`):
 
-Push a tag such as `v2.1.1`. The workflow builds the standalone zip and the installer, writes `SHA256SUMS.txt` and
-attaches all three to the GitHub release. The tag is used as the program version, so it must be higher than the
-previous one. Pre-releases are offered to users too.
+1. Change the code and raise `<Version>` in `SimpleFirewall/SimpleFirewall.vbproj`
+   (patch for fixes, e.g. 2.1.3 -> 2.1.4; minor for new features). Add a line to `CHANGELOG.md`.
+2. Push to `main`. The workflow builds the standalone zip and the installer, writes `SHA256SUMS.txt`, and - because
+   that version has no release yet - creates the release `x.y.z` with all three files attached.
+3. Installed copies find the new release and update themselves.
+
+Pushes that keep the same `<Version>` only build (nothing is released twice). You can also release by hand from
+**Actions -> Build -> Run workflow** (the *create_release* box) or by pushing a tag such as `v2.2.0`.
+The version must always be higher than the previous one. Pre-releases are offered to users too.
+
+NuGet package versions are pinned in `SimpleFirewall/packages.lock.json` and CI restores in locked mode. After
+changing packages, regenerate it with `dotnet restore SimpleFirewall/SimpleFirewall.vbproj -r win-x64 --force-evaluate`
+(the `-r win-x64` matters) and commit it. Dependabot proposes package and action updates.
 
 ## Recovering from a lockout
 
@@ -180,6 +193,8 @@ SimpleFirewall/        VB.NET WinForms project
   StartupManager.vb      sign-in task + guard service installation
   MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   user interface
 installer/             Inno Setup script
+.github/workflows/     build + automatic release
+docs/                  icon for this README
 build-installer.bat    publish + installer build
 ```
 
