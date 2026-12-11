@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.4
+
+- The update window shows a short, plain list of what's new instead of the raw release text
+
 ## 2.1.3
 
 - New application icon (shield with brick wall and flame) for the program, windows, tray and installer

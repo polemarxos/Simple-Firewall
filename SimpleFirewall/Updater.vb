@@ -88,6 +88,39 @@ Namespace SimpleFirewall
                 OrElse p.IndexOf("\bin\Release\", StringComparison.OrdinalIgnoreCase) >= 0
         End Function
 
+        ''' <summary>
+        ''' Turns a release description into a short plain changelog for the update window: keeps the text above a "---"
+        ''' line, drops download hints, links and "Full Changelog", removes Markdown marks and shows bullets as "•".
+        ''' </summary>
+        Public Function SimpleNotes(body As String, Optional maxLines As Integer = 12) As String
+            If String.IsNullOrWhiteSpace(body) Then Return ""
+            Dim result As New List(Of String)
+            For Each raw As String In body.Replace(vbCr, "").Split(vbLf(0))
+                Dim t As String = raw.Trim()
+                If t = "---" OrElse t = "***" Then Exit For
+                If t = "" Then Continue For
+                Dim lower As String = t.ToLowerInvariant()
+                If lower.Contains("full changelog") OrElse lower.StartsWith("**download") OrElse lower.StartsWith("download:") _
+                   OrElse lower.StartsWith("installed copies update") OrElse lower.Contains("simplefirewall-win-x64.zip") _
+                   OrElse lower.StartsWith("http://") OrElse lower.StartsWith("https://") Then Continue For
+                If t.StartsWith("#") Then Continue For                           ' headings such as "## What's Changed"
+                t = Regex.Replace(t, "\[([^\]]*)\]\([^)]*\)", "$1")            ' [text](link) -> text
+                t = t.Replace("**", "").Replace("__", "").Replace("`", "")
+                If t.StartsWith("- ") OrElse t.StartsWith("* ") Then
+                    t = ChrW(&H2022) & " " & t.Substring(2).Trim()
+                ElseIf raw.StartsWith("  ") AndAlso result.Count > 0 Then
+                    result(result.Count - 1) &= " " & t                           ' wrapped bullet line
+                    Continue For
+                End If
+                result.Add(t)
+            Next
+            If result.Count > maxLines Then
+                result = result.GetRange(0, maxLines)
+                result.Add("...")
+            End If
+            Return String.Join(vbCrLf, result)
+        End Function
+
         ' ---------- checking ----------
 
         Private Function IsGithubUrl(url As String) As Boolean

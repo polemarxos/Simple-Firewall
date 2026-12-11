@@ -122,6 +122,21 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip == 'false'
+
+      # the release text is this version's section of CHANGELOG.md (shown in the app's update window),
+      # then a "---" line and the download hint (only shown on the release page)
+      - name: Release notes from CHANGELOG.md
+        if: steps.check.outputs.skip == 'false'
+        env:
+          V: ${{ needs.build.outputs.version }}
+        run: |
+          awk -v v="$V" '/^## /{ if (found) exit; if ($2 == v) { found = 1; next } } found' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "- Bug fixes and improvements" > notes.md
+          printf '\n---\n\n**Download:** `SimpleFirewall-Setup-%s.exe` (installer, recommended) or `SimpleFirewall-win-x64.zip` (standalone, no .NET needed).\n' "$V" >> notes.md
+          cat notes.md
+
       - uses: actions/download-artifact@v4
         if: steps.check.outputs.skip == 'false'
         with:
@@ -139,7 +154,4 @@ jobs:
             dist/SimpleFirewall-win-x64.zip
             dist/installer-output/SimpleFirewall-Setup-*.exe
             dist/SHA256SUMS.txt
-          generate_release_notes: true
-          body: |
-            **Download:** `SimpleFirewall-Setup-${{ needs.build.outputs.version }}.exe` (installer, recommended) or `SimpleFirewall-win-x64.zip` (standalone, no .NET needed).
-            Installed copies update themselves from Settings > Updates.
+          body_path: notes.md

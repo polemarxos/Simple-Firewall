@@ -1572,11 +1572,10 @@ Namespace SimpleFirewall
                 End If
 
                 If Not auto Then
-                    Dim notes As String = info.Notes.Trim()
-                    If notes.Length > 700 Then notes = notes.Substring(0, 700) & "..."
+                    Dim notes As String = Updater.SimpleNotes(info.Notes)
                     If MessageBox.Show(Me,
                         $"Version {info.Version.ToString(3)} is available (you have {Updater.CurrentVersion().ToString(3)})." &
-                        If(notes <> "", vbCrLf & vbCrLf & notes, "") & vbCrLf & vbCrLf &
+                        If(notes <> "", vbCrLf & vbCrLf & "What's new:" & vbCrLf & notes, "") & vbCrLf & vbCrLf &
                         "Download and install it now? Simple Firewall will restart.",
                         "Update Simple Firewall", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
                 End If
