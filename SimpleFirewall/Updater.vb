@@ -52,7 +52,7 @@ Namespace SimpleFirewall
         ''' a valid signature made with the matching private key, and the self check trusts only signed checksums.
         ''' Empty = not set up yet: nothing is required.
         ''' </summary>
-        Public Const UpdateSigningKey As String = ""
+        Public Const UpdateSigningKey As String = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9MxYjqwFuSCbNbDD7V/zmPWV6I3335N80E1q75faocuW2oFtw8xSU1FzE6736WY2gclu3egLFDVHZ5fs7X7JQA=="
 
         Public ReadOnly Property SigningRequired As Boolean
             Get

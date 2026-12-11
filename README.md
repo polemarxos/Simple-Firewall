@@ -177,8 +177,9 @@ link appears in the status bar and the update window shows a short list of what 
   for example), it keeps trying for up to a minute, and if it still can't, you're told at the next start.
 - Downloads are only accepted from github.com and must match the SHA-256 published with the release. An update
   without a published checksum is never installed automatically.
-- Releases are signed: `SHA256SUMS.txt` comes with `SHA256SUMS.txt.sig`, made with the developer's key. Once the
-  app has that key built in, it refuses any update whose checksums aren't signed with it.
+- Releases are signed: `SHA256SUMS.txt` comes with `SHA256SUMS.txt.sig`, made with the developer's key. Since
+  2.6.2 the app has that key built in and refuses any update whose checksums aren't signed with it. The self check
+  uses the signed checksums too.
 - The release's `SHA256SUMS.txt` also lists `SimpleFirewall.exe` itself, which the app uses to check that the copy
   you're running is the official one (Settings shows the result next to the version).
 - Installing without asking is optional and off by default.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.2
+
+- Updates must now be signed: the developer's public key is built in, and an update is only installed when the
+  release's checksums carry a valid signature from it. The self check also trusts only signed checksums.
+
 ## 2.6.1
 
 - First signed release: `SHA256SUMS.txt` now comes with `SHA256SUMS.txt.sig`, signed with the developer's key

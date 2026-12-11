@@ -48,6 +48,21 @@ Namespace SimpleFirewall.Tests
             Assert.Equal("6cac04eaa85935f9abb080630c97c958e331e95680e9b51b59b51f31f026b388", Updater.HashFromSums(text, "SimpleFirewall.exe"))
         End Sub
 
+        ' SHA256SUMS.txt and its signature exactly as published with release 2.6.1, the first signed release
+        Private Const Release261Sums As String = "Nzc3Yzc2MGM3MWRkYjYxZTlhNDI2YzdhNTI5YmU3YzhkYTA2YzhhNWNmOTA4OWM3MDczY2JiMzRhMjAyODg1YiAgU2ltcGxlRmlyZXdhbGwtd2luLXg2NC56aXANCmIxOThhNzNmZjk4MWRkYjRiMzczOWU5OWE5ZmQ0MjlmYzlkODI3NzlhMjYzYmUyMDZhZjBhMTU2NmFmMzhkYmQgIFNpbXBsZUZpcmV3YWxsLVNldHVwLTIuNi4xLmV4ZQ0KZjM0MWE1MDAxZjBjN2M1ODE1ZmVmYjk5ODEzZjU2YTE5ZmJjZGMxOGQzNzc2OTM0NjViMGI5MjcyNTMzZmMyMyAgU2ltcGxlRmlyZXdhbGwuZXhlDQo="
+        Private Const Release261Sig As String = "MEUCIQDIenu49G4nc2znhdubK0JIBFUNDLwQueGS4islPT0yuQIgRnqK4mBc4TweXpmVn0OqL88JAgJviE8xkevhad3bQ9I="
+
+        <Fact>
+        Public Sub RealRelease_VerifiesWithTheBuiltInKey()
+            Assert.True(Updater.SigningRequired)
+            Assert.True(Updater.VerifySumsSignature(Convert.FromBase64String(Release261Sums), Convert.FromBase64String(Release261Sig)))
+        End Sub
+
+        <Fact>
+        Public Sub TestKeySignature_IsRejectedByTheBuiltInKey()
+            Assert.False(Updater.VerifySumsSignature(Convert.FromBase64String(TestSums), Convert.FromBase64String(TestSignature)))
+        End Sub
+
         <Fact>
         Public Sub ParseRelease_FindsTheSignature()
             Using doc = Text.Json.JsonDocument.Parse("{""tag_name"":""2.6.0"",""assets"":[{""name"":""SHA256SUMS.txt.sig"",""browser_download_url"":""https://github.com/o/r/releases/download/2.6.0/SHA256SUMS.txt.sig""}]}")
