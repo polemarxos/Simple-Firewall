@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.5
+
+- Sharper, larger tray icon: the icon is cropped tightly, small sizes show just the shield, and the tray uses the exact size for your screen scaling
+
 ## 2.1.4
 
 - The update window shows a short, plain list of what's new instead of the raw release text

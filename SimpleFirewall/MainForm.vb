@@ -372,7 +372,7 @@ Namespace SimpleFirewall
                                                 _exiting = True
                                                 Close()
                                             End Sub)
-            _tray.Icon = UiTheme.AppIcon()
+            _tray.Icon = UiTheme.TrayIcon()
             _tray.Text = "Simple Firewall"
             _tray.ContextMenuStrip = menu
             _tray.Visible = True

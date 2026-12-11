@@ -169,6 +169,22 @@ Namespace SimpleFirewall
         End Function
 
         ' ---------- misc helpers ----------
+        Private _trayIcon As Icon
+
+        ''' <summary>Tray icon in the exact small-icon size of this screen (16 px at 100 %, 20 at 125 %, 24 at 150 %...).</summary>
+        Public Function TrayIcon() As Icon
+            If _trayIcon Is Nothing Then
+                Try
+                    Using s = GetType(UiTheme).Assembly.GetManifestResourceStream("app.ico")
+                        If s IsNot Nothing Then _trayIcon = New Icon(s, SystemInformation.SmallIconSize)
+                    End Using
+                Catch
+                End Try
+                If _trayIcon Is Nothing Then _trayIcon = AppIcon()
+            End If
+            Return _trayIcon
+        End Function
+
         Public Function AppIcon() As Icon
             If _appIcon Is Nothing Then
                 Try
