@@ -118,3 +118,15 @@ Namespace SimpleFirewall
         End Sub
     End Module
 End Namespace
+
+Namespace SimpleFirewall
+
+    Public Module FileUtil
+        ''' <summary>Writes to a temporary file and then replaces the target, so a crash or power loss cannot leave a half-written file.</summary>
+        Public Sub WriteAtomic(path As String, text As String)
+            Dim tmp As String = path & ".tmp"
+            File.WriteAllText(tmp, text)
+            File.Move(tmp, path, True)
+        End Sub
+    End Module
+End Namespace

@@ -3,7 +3,7 @@
 
 #define AppName "Simple Firewall"
 #ifndef AppVersion
-  #define AppVersion "2.1.1"
+  #define AppVersion "2.1.2"
 #endif
 #define AppExe "SimpleFirewall.exe"
 

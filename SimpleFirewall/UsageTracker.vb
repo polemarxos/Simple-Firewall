@@ -147,7 +147,7 @@ Namespace SimpleFirewall
             Catch
             End Try
             _thread = Nothing
-            SaveIfDirty(True)
+            SaveIfDirty()
         End Sub
 
         Public Sub Dispose() Implements IDisposable.Dispose
@@ -323,20 +323,38 @@ Namespace SimpleFirewall
             End Try
         End Sub
 
+        Private Const SaveEveryMinutes As Integer = 30
+        Private _lastSaveUtc As DateTime = DateTime.UtcNow
+        Private _lastPidPurge As DateTime = DateTime.UtcNow
+
+        ' Called by the main window every ~30 s. It is cheap: usage.json is only written every 30 minutes (and only
+        ' when something changed), plus once when the program exits - not every few seconds.
+        Public Sub Maintain()
+            Dim now As DateTime = DateTime.UtcNow
+            SyncLock _lock
+                If (now - _lastPidPurge).TotalMinutes >= 5 Then
+                    _pidKeys.Clear()          ' PIDs get reused, so don't remember them for long
+                    _lastPidPurge = now
+                End If
+            End SyncLock
+            If _dirty AndAlso (now - _lastSaveUtc).TotalMinutes >= SaveEveryMinutes Then SaveIfDirty()
+        End Sub
+
         Public Sub SaveIfDirty(Optional force As Boolean = False)
             Dim data As New UsageFile()
             SyncLock _lock
                 If Not _dirty AndAlso Not force Then Return
                 _dirty = False
-                _pidKeys.Clear()   ' PIDs get reused, so don't remember them for long
                 For Each kv In _apps
                     data.Apps(kv.Key) = New Dictionary(Of String, Long())(kv.Value.Daily)
                 Next
             End SyncLock
             Try
                 Directory.CreateDirectory(AppSettings.DataFolder())
-                File.WriteAllText(FilePath(), JsonSerializer.Serialize(data))
-            Catch
+                FileUtil.WriteAtomic(FilePath(), JsonSerializer.Serialize(data))
+                _lastSaveUtc = DateTime.UtcNow
+            Catch ex As Exception
+                Log.Write("Could not save usage.json", ex)
             End Try
         End Sub
     End Class

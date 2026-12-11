@@ -14,6 +14,7 @@ what your PC is talking to.
 ## Features
 
 - **Rules** - allow or block programs, Windows services and Microsoft Store apps, incoming and/or outgoing.
+  One row per application with separate *Incoming* and *Outgoing* columns; the same program in several folders is grouped.
   Switch a rule between Allow and Block with one click, enable/disable it, make it temporary
   (15 minutes, 1 hour, 24 hours, until the app closes), import/export your rules as JSON, and
   **remove the rules of applications that are no longer installed** ("Remove missing apps").

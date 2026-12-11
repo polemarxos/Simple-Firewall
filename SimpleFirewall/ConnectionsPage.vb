@@ -53,6 +53,7 @@ Namespace SimpleFirewall
         Private ReadOnly _resolver As New HostResolver()
         Private _writer As StreamWriter
         Private ReadOnly _writeLock As New Object()
+        Private _lastFlush As DateTime = DateTime.UtcNow
         Private ReadOnly _timer As New System.Windows.Forms.Timer() With {.Interval = 500}
 
         Private ReadOnly lv As New BufferedListView()
@@ -188,6 +189,7 @@ Namespace SimpleFirewall
             btnMonitor.Text = If(enabled, "Recording: On", "Recording: Off")
             UiTheme.StyleButton(btnMonitor, If(enabled, ButtonKind.Success, ButtonKind.Neutral))
             If Not enabled Then
+                FlushWriter()
                 Dim dropped As LogEntry = Nothing
                 While _incoming.TryDequeue(dropped)
                 End While
@@ -431,7 +433,8 @@ Namespace SimpleFirewall
             Catch
             End Try
             Dim isNew As Boolean = Not File.Exists(f)
-            _writer = New StreamWriter(New FileStream(f, FileMode.Append, FileAccess.Write, FileShare.Read), New UTF8Encoding(False))
+            _writer = New StreamWriter(New FileStream(f, FileMode.Append, FileAccess.Write, FileShare.Read, 65536), New UTF8Encoding(False), 65536)
+            _lastFlush = DateTime.UtcNow
             If isNew Then _writer.WriteLine("time,application,direction,protocol,remote,port,localport,result")
         End Sub
 
@@ -445,7 +448,17 @@ Namespace SimpleFirewall
                             If(en.Inbound, "Inbound", "Outbound"), en.Protocol, CsvUtil.Quote(en.RemoteAddress),
                             en.RemotePort, en.LocalPort, If(en.Blocked, "Blocked", "Allowed")}))
                     Next
-                    _writer.Flush()
+                    If (DateTime.UtcNow - _lastFlush).TotalSeconds >= 30 Then FlushWriter()      ' not after every batch: fewer disk writes
+                End SyncLock
+            Catch
+            End Try
+        End Sub
+
+        Private Sub FlushWriter()
+            Try
+                SyncLock _writeLock
+                    If _writer IsNot Nothing Then _writer.Flush()
+                    _lastFlush = DateTime.UtcNow
                 End SyncLock
             Catch
             End Try

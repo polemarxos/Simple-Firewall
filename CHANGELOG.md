@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.2
+
+- Rules list reorganised: one row per application with separate **Incoming** and **Outgoing** columns (Allow / Block / Mixed),
+  instead of one row per rule. The same program found in several folders (for example the temporary copies of
+  `backgrounddownload.exe`) is grouped under one expandable row.
+- Double-click an Incoming or Outgoing cell to switch just that direction; the right-click menu can set incoming or outgoing
+  for the selected applications (and creates the rule if there is none)
+- Far fewer disk writes: `usage.json` is saved every 30 minutes (and at exit) instead of every 30 seconds, written atomically;
+  `connections.csv` is flushed every 30 seconds with larger buffers (and nothing is written while recording is off)
+
 ## 2.1.1 - security hardening
 
 - All Windows tools we start (`sc`, `schtasks`, `auditpol`, `icacls`, `tasklist`, `powershell`, `cmd`, `explorer`, `wevtutil`) are run by full System32 path with System32 as working directory, and every DLL import looks only in System32

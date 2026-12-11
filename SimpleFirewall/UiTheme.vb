@@ -115,6 +115,16 @@ Namespace SimpleFirewall
                 Return Pick(Color.FromArgb(180, 83, 9), Color.FromArgb(251, 191, 36))
             End Get
         End Property
+        Public ReadOnly Property MixedBadgeBack As Color
+            Get
+                Return Pick(Color.FromArgb(254, 243, 199), Color.FromArgb(113, 63, 18))
+            End Get
+        End Property
+        Public ReadOnly Property MixedBadgeFore As Color
+            Get
+                Return Pick(Color.FromArgb(146, 64, 14), Color.FromArgb(252, 211, 77))
+            End Get
+        End Property
         Public ReadOnly Property AllowBadgeBack As Color
             Get
                 Return Pick(Color.FromArgb(220, 252, 231), Color.FromArgb(20, 83, 45))

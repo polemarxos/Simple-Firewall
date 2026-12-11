@@ -19,6 +19,9 @@ Namespace SimpleFirewall
 
         ' rule data
         Private _rules As New List(Of RuleInfo)
+        Private _entries As New List(Of AppEntry)
+        Private _flat As New List(Of AppEntry)
+        Private ReadOnly _expandedGroups As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         Private _sortCol As Integer = 0
         Private _sortAsc As Boolean = True
         Private _flash As String = ""
@@ -218,21 +221,20 @@ Namespace SimpleFirewall
             lv.BorderStyle = BorderStyle.FixedSingle
             lv.OwnerDraw = True
             lv.SmallImageList = New ImageList() With {.ImageSize = New Size(1, UiTheme.Px(Me, 38))}
-            lv.Columns.Add("Application", 230)
-            lv.Columns.Add("Path", 360)
-            lv.Columns.Add("Direction", 110)
-            lv.Columns.Add("Action", 90)
+            lv.Columns.Add("Application", 280)
+            lv.Columns.Add("Path", 340)
+            lv.Columns.Add("Incoming", 100)
+            lv.Columns.Add("Outgoing", 100)
             lv.Columns.Add("Status", 100)
-            lv.Columns.Add("Expires", 110)
+            lv.Columns.Add("Expires", 100)
             AddHandler lv.DrawColumnHeader, Sub(s, e) ListPainter.DrawHeader(e, _sortCol, _sortAsc)
             AddHandler lv.DrawItem, Sub(s, e)
                                     End Sub
             AddHandler lv.DrawSubItem, AddressOf OnDrawSubItem
             AddHandler lv.ColumnClick, AddressOf OnColumnClick
             AddHandler lv.SizeChanged, Sub() FitPathColumn()
-            AddHandler lv.MouseDoubleClick, Sub(s, e)
-                                                If lv.HitTest(e.Location).Item IsNot Nothing Then SwitchSelected()
-                                            End Sub
+            AddHandler lv.MouseDown, AddressOf OnListMouseDown
+            AddHandler lv.MouseDoubleClick, AddressOf OnListDoubleClick
             AddHandler lv.KeyDown, Sub(s, e)
                                        If e.KeyCode = Keys.Delete Then OnDelete(Nothing, EventArgs.Empty)
                                    End Sub
@@ -341,6 +343,11 @@ Namespace SimpleFirewall
             ctx.Items.Add("Allow", Nothing, Sub() SetActionForSelected(True))
             ctx.Items.Add("Block", Nothing, Sub() SetActionForSelected(False))
             ctx.Items.Add("Switch Allow / Block", Nothing, Sub() SwitchSelected())
+            ctx.Items.Add(New ToolStripSeparator())
+            ctx.Items.Add("Incoming: allow", Nothing, Sub() SetDirection(True, True))
+            ctx.Items.Add("Incoming: block", Nothing, Sub() SetDirection(True, False))
+            ctx.Items.Add("Outgoing: allow", Nothing, Sub() SetDirection(False, True))
+            ctx.Items.Add("Outgoing: block", Nothing, Sub() SetDirection(False, False))
             ctx.Items.Add(New ToolStripSeparator())
             ctx.Items.Add("Allow for 1 hour", Nothing, Sub() SetActionTemporary(True))
             ctx.Items.Add("Block for 1 hour", Nothing, Sub() SetActionTemporary(False))
@@ -504,37 +511,54 @@ Namespace SimpleFirewall
             Dim r = e.Bounds
             If e.ColumnIndex = 0 Then r = New Rectangle(r.X, r.Y, lv.Columns(0).Width, r.Height)
 
-            Dim info = TryCast(e.Item.Tag, RuleInfo)
+            Dim entry = TryCast(e.Item.Tag, AppEntry)
             ListPainter.DrawCellBack(g, r, e.Item.Selected, e.ItemIndex)
-            If info Is Nothing Then Return
+            If entry Is Nothing Then Return
 
-            Dim fore As Color = If(info.Enabled, UiTheme.TextPrimary, UiTheme.TextMuted)
+            Dim state As String = entry.EnabledState()
+            Dim fore As Color = If(state = "Disabled", UiTheme.TextMuted, UiTheme.TextPrimary)
             Select Case e.ColumnIndex
                 Case 0
+                    Dim x As Integer = r.X + 10 + If(entry.IsChild, UiTheme.Px(Me, 26), 0)
+                    Dim chev As Integer = UiTheme.Px(Me, 20)
                     Dim sz As Integer = UiTheme.Px(Me, 22)
-                    g.DrawImage(IconCache.ForPath(info.Program), r.X + 10, r.Y + (r.Height - sz) \ 2, sz, sz)
-                    ListPainter.DrawCellText(g, info.DisplayName, r, fore, True, 10 + sz + 8)
-                Case 1
-                    ListPainter.DrawCellText(g, info.PathText, r, UiTheme.TextMuted)
-                Case 2
-                    Dim txt As String = If(info.Direction = "Inbound", ChrW(&H2193) & "  Incoming", ChrW(&H2191) & "  Outgoing")
-                    ListPainter.DrawCellText(g, txt, r, fore)
-                Case 3
-                    If info.Enabled Then
-                        If info.Action = "Allow" Then
-                            ListPainter.DrawBadge(Me, g, r, "Allow", UiTheme.AllowBadgeBack, UiTheme.AllowBadgeFore)
-                        Else
-                            ListPainter.DrawBadge(Me, g, r, "Block", UiTheme.BlockBadgeBack, UiTheme.BlockBadgeFore)
-                        End If
-                    Else
-                        ListPainter.DrawBadge(Me, g, r, info.Action, UiTheme.HeaderBg, UiTheme.TextMuted)
+                    If entry.IsGroup Then
+                        ListPainter.DrawCellText(g, If(entry.Expanded, ChrW(&H25BE), ChrW(&H25B8)).ToString(),
+                                                 New Rectangle(x, r.Y, chev, r.Height), UiTheme.TextMuted, True, 0)
                     End If
+                    Dim iconProgram As String = If(entry.IsGroup AndAlso entry.Children.Count > 0, entry.Children(0).Program, entry.Program)
+                    g.DrawImage(IconCache.ForPath(iconProgram), x + chev, r.Y + (r.Height - sz) \ 2, sz, sz)
+                    Dim title As String = If(entry.IsGroup, entry.Name & "  (" & entry.Children.Count & ")", entry.Name)
+                    ListPainter.DrawCellText(g, title, r, fore, Not entry.IsChild, (x - r.X) + chev + sz + 8)
+                Case 1
+                    ListPainter.DrawCellText(g, entry.PathText, r, UiTheme.TextMuted)
+                Case 2
+                    DrawState(g, r, entry, True)
+                Case 3
+                    DrawState(g, r, entry, False)
                 Case 4
-                    ListPainter.DrawDotText(Me, g, r, If(info.Enabled, "Enabled", "Disabled"),
-                                            If(info.Enabled, UiTheme.Green, Color.FromArgb(156, 163, 175)), fore)
+                    Dim dot As Color = If(state = "Enabled", UiTheme.Green, If(state = "Mixed", UiTheme.Warn, Color.FromArgb(156, 163, 175)))
+                    ListPainter.DrawDotText(Me, g, r, state, dot, fore)
                 Case 5
-                    ListPainter.DrawCellText(g, info.ExpiresText, r, If(info.ExpiresText = "-", UiTheme.TextMuted, fore))
+                    Dim t As String = entry.ExpiresText()
+                    ListPainter.DrawCellText(g, t, r, If(t = "-", UiTheme.TextMuted, fore))
             End Select
+        End Sub
+
+        ' one badge per direction: Allow / Block / Mixed (several rules that disagree) / a dash when there is no rule
+        Private Sub DrawState(g As Graphics, r As Rectangle, entry As AppEntry, inbound As Boolean)
+            Dim st As String = entry.State(inbound)
+            If st = "" Then
+                ListPainter.DrawCellText(g, ChrW(&H2014).ToString(), r, UiTheme.TextMuted)
+            ElseIf entry.AllDisabled(inbound) Then
+                ListPainter.DrawBadge(Me, g, r, st, UiTheme.HeaderBg, UiTheme.TextMuted)
+            ElseIf st = "Allow" Then
+                ListPainter.DrawBadge(Me, g, r, "Allow", UiTheme.AllowBadgeBack, UiTheme.AllowBadgeFore)
+            ElseIf st = "Block" Then
+                ListPainter.DrawBadge(Me, g, r, "Block", UiTheme.BlockBadgeBack, UiTheme.BlockBadgeFore)
+            Else
+                ListPainter.DrawBadge(Me, g, r, "Mixed", UiTheme.MixedBadgeBack, UiTheme.MixedBadgeFore)
+            End If
         End Sub
 
         Private Sub OnColumnClick(sender As Object, e As ColumnClickEventArgs)
@@ -611,59 +635,173 @@ Namespace SimpleFirewall
             Return True
         End Function
 
-        Private Function SortKey(r As RuleInfo) As String
-            Select Case _sortCol
-                Case 0 : Return r.DisplayName
-                Case 1 : Return r.PathText
-                Case 2 : Return r.Direction
-                Case 3 : Return r.Action
-                Case 4 : Return If(r.Enabled, "0", "1")
-                Case Else
-                    If r.SessionOnly Then Return "1"
-                    If r.ExpiresAt.HasValue Then Return "0" & r.ExpiresAt.Value.Ticks.ToString("D20")
-                    Return "2"
-            End Select
+        Private Function SelectedKeys() As HashSet(Of String)
+            Return New HashSet(Of String)(
+                lv.SelectedItems.Cast(Of ListViewItem)().Select(Function(i) DirectCast(i.Tag, AppEntry).Key),
+                StringComparer.OrdinalIgnoreCase)
         End Function
 
+        ' rules -> one row per application (+ group rows for the same program in several folders)
         Private Sub ApplyFilter()
-            Dim keep As New HashSet(Of String)(SelectedRules().Select(Function(r) r.Id))
+            Dim keep As HashSet(Of String) = SelectedKeys()
             Dim q As String = txtSearch.Text.Trim()
 
-            Dim rows As IEnumerable(Of RuleInfo) = _rules.Where(Function(r) Matches(r, q))
-            rows = If(_sortAsc,
-                      rows.OrderBy(Function(r) SortKey(r), StringComparer.OrdinalIgnoreCase),
-                      rows.OrderByDescending(Function(r) SortKey(r), StringComparer.OrdinalIgnoreCase))
-            Dim list = rows.ToList()
+            Dim matching As List(Of RuleInfo) = _rules.Where(Function(r) Matches(r, q)).ToList()
+            _entries = AppEntry.Build(matching, _expandedGroups, _sortCol, _sortAsc)
+            If q <> "" Then
+                For Each en In _entries
+                    If en.IsGroup Then en.Expanded = True       ' while searching, show what matched
+                Next
+            End If
+            PopulateList(keep)
+        End Sub
+
+        Private Sub PopulateList(Optional keep As HashSet(Of String) = Nothing)
+            If keep Is Nothing Then keep = SelectedKeys()
+            _flat = AppEntry.Flatten(_entries)
 
             lv.BeginUpdate()
             Try
                 lv.Items.Clear()
-                For Each r In list
-                    Dim item As New ListViewItem(r.DisplayName) With {.Tag = r}
-                    item.SubItems.Add(r.PathText)
-                    item.SubItems.Add(r.Direction)
-                    item.SubItems.Add(r.Action)
-                    item.SubItems.Add(If(r.Enabled, "Enabled", "Disabled"))
-                    item.SubItems.Add(r.ExpiresText)
+                For Each en In _flat
+                    Dim item As New ListViewItem(en.Name) With {.Tag = en}
+                    item.SubItems.Add(en.PathText)
+                    item.SubItems.Add(en.State(True))
+                    item.SubItems.Add(en.State(False))
+                    item.SubItems.Add(en.EnabledState())
+                    item.SubItems.Add(en.ExpiresText())
                     lv.Items.Add(item)
-                    If keep.Contains(r.Id) Then item.Selected = True
+                    If keep.Contains(en.Key) Then item.Selected = True
                 Next
             Finally
                 lv.EndUpdate()
             End Try
             FitPathColumn()
+            UpdateCountLabel()
+        End Sub
 
-            Dim allowCount As Integer = list.Where(Function(r) r.Action = "Allow").Count()
-            Dim blockCount As Integer = list.Count - allowCount
-            Dim msg As String = $"{list.Count} of {_rules.Count} rules   |   {allowCount} allow   |   {blockCount} block   |   Tip: double-click a rule to switch Allow/Block"
+        Private Sub UpdateCountLabel()
+            Dim leaves As List(Of AppEntry) = _entries.SelectMany(Function(en) en.Leaves()).ToList()
+            Dim shown As List(Of RuleInfo) = leaves.SelectMany(Function(l) l.AllRules()).ToList()
+            Dim allowCount As Integer = shown.Where(Function(r) r.Action = "Allow").Count()
+            Dim msg As String = $"{leaves.Count} applications   |   {shown.Count} of {_rules.Count} rules   |   {allowCount} allow   |   {shown.Count - allowCount} block   |   Double-click an Incoming / Outgoing cell to switch it"
             If _flash <> "" Then msg = _flash & "   |   " & msg
             _flash = ""
             lblCount.Text = msg
         End Sub
 
-        Private Function SelectedRules() As List(Of RuleInfo)
-            Return lv.SelectedItems.Cast(Of ListViewItem)().Select(Function(i) DirectCast(i.Tag, RuleInfo)).ToList()
+        ' every application (not group header) that is selected, or inside a selected group
+        Private Function SelectedLeaves() As List(Of AppEntry)
+            Dim result As New List(Of AppEntry)
+            For Each item As ListViewItem In lv.SelectedItems
+                Dim en = TryCast(item.Tag, AppEntry)
+                If en Is Nothing Then Continue For
+                For Each leaf In en.Leaves()
+                    If Not result.Contains(leaf) Then result.Add(leaf)
+                Next
+            Next
+            Return result
         End Function
+
+        Private Function SelectedRules() As List(Of RuleInfo)
+            Return SelectedLeaves().SelectMany(Function(l) l.AllRules()).Distinct().ToList()
+        End Function
+
+        ' ---------- mouse: expand/collapse groups, switch one direction ----------
+
+        Private Function ColumnAt(x As Integer) As Integer
+            Dim edge As Integer = 0
+            For i As Integer = 0 To lv.Columns.Count - 1
+                edge += lv.Columns(i).Width
+                If x < edge Then Return i
+            Next
+            Return -1
+        End Function
+
+        Private Sub ToggleGroup(entry As AppEntry)
+            If _expandedGroups.Contains(entry.Key) Then _expandedGroups.Remove(entry.Key) Else _expandedGroups.Add(entry.Key)
+            entry.Expanded = _expandedGroups.Contains(entry.Key)
+            PopulateList()
+        End Sub
+
+        Private Sub OnListMouseDown(sender As Object, e As MouseEventArgs)
+            If e.Button <> MouseButtons.Left OrElse e.Clicks > 1 Then Return
+            Dim item As ListViewItem = lv.GetItemAt(e.X, e.Y)
+            If item Is Nothing Then Return
+            Dim entry = TryCast(item.Tag, AppEntry)
+            If entry IsNot Nothing AndAlso entry.IsGroup AndAlso e.X < UiTheme.Px(Me, 34) Then ToggleGroup(entry)   ' the arrow
+        End Sub
+
+        Private Sub OnListDoubleClick(sender As Object, e As MouseEventArgs)
+            Dim item As ListViewItem = lv.GetItemAt(e.X, e.Y)
+            If item Is Nothing Then Return
+            Dim entry = TryCast(item.Tag, AppEntry)
+            If entry Is Nothing Then Return
+
+            If entry.IsGroup Then
+                If e.X >= UiTheme.Px(Me, 34) Then ToggleGroup(entry)    ' (a click on the arrow was already handled)
+                Return
+            End If
+            Select Case ColumnAt(e.X)
+                Case 2 : SwitchDirection(entry, True)
+                Case 3 : SwitchDirection(entry, False)
+                Case Else : SwitchSelected()
+            End Select
+        End Sub
+
+        ' Allow <-> Block for one direction of one application
+        Private Sub SwitchDirection(entry As AppEntry, inbound As Boolean)
+            Dim rs As List(Of RuleInfo) = entry.DirRules(inbound)
+            If rs.Count = 0 Then
+                lblCount.Text = $"{entry.Name} has no {If(inbound, "incoming", "outgoing")} rule yet - right-click it to add one."
+                Return
+            End If
+            Dim allow As Boolean = (entry.State(inbound) <> "Allow")
+            Try
+                For Each r In rs
+                    _fw.ChangeAction(r, allow)
+                Next
+                _flash = $"{entry.Name}: {If(inbound, "incoming", "outgoing")} set to {If(allow, "Allow", "Block")}"
+            Catch ex As Exception
+                Log.Write("Could not switch a rule", ex)
+                MessageBox.Show(Me, ex.Message, "Could not change rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+            LoadRules()
+        End Sub
+
+        ' right-click menu: set incoming or outgoing of the selected applications (creates the rule if there is none)
+        Private Sub SetDirection(inbound As Boolean, allow As Boolean)
+            Dim leaves As List(Of AppEntry) = SelectedLeaves()
+            If leaves.Count = 0 Then Return
+            Dim done As Integer = 0
+            Dim failed As Integer = 0
+            For Each en In leaves
+                Try
+                    Dim rs As List(Of RuleInfo) = en.DirRules(inbound)
+                    If rs.Count > 0 Then
+                        For Each r In rs
+                            _fw.ChangeAction(r, allow)
+                        Next
+                        done += 1
+                    ElseIf en.Program <> "" Then
+                        _fw.AddRule(en.Program, inbound, allow)
+                        done += 1
+                    ElseIf en.ServiceName <> "" Then
+                        _fw.AddServiceRule(en.ServiceName, inbound, allow)
+                        done += 1
+                    ElseIf en.PackageFamily <> "" Then
+                        _fw.AddPackageRule(en.PackageFamily, inbound, allow)
+                        done += 1
+                    End If
+                Catch ex As Exception
+                    failed += 1
+                    Log.Write("Could not set the " & If(inbound, "incoming", "outgoing") & " rule of " & en.Name, ex)
+                End Try
+            Next
+            _flash = $"{done} application(s): {If(inbound, "incoming", "outgoing")} set to {If(allow, "Allow", "Block")}" & If(failed > 0, $" ({failed} failed)", "")
+            LoadRules()
+            RefreshKnown()
+        End Sub
 
         ' =====================================================================
         '  Rule actions
@@ -735,8 +873,9 @@ Namespace SimpleFirewall
             Dim sel = SelectedRules()
             If sel.Count = 0 Then Return
             Try
+                Dim enable As Boolean = sel.Any(Function(r) Not r.Enabled)     ' if anything is off, turn all on; else turn all off
                 For Each r In sel
-                    _fw.SetRuleEnabled(r, Not r.Enabled)
+                    If r.Enabled <> enable Then _fw.SetRuleEnabled(r, enable)
                 Next
             Catch ex As Exception
                 MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
@@ -873,7 +1012,7 @@ Namespace SimpleFirewall
                 ElseIf Visible Then
                     lv.Invalidate()   ' refresh the "time left" column
                 End If
-                _usage.SaveIfDirty()
+                _usage.Maintain()
             Catch ex As Exception
                 Log.Write("Expiry check failed", ex)
             End Try
