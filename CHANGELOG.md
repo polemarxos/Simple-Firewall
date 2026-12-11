@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.3
+
+- New application icon (shield with brick wall and flame) for the program, windows, tray and installer
+- Releases are now created automatically: every push to `main` with a new `<Version>` in `SimpleFirewall.vbproj` builds,
+  checksums and publishes a GitHub release (manual runs from the Actions tab still work)
+
 ## 2.1.2
 
 - Rules list reorganised: one row per application with separate **Incoming** and **Outgoing** columns (Allow / Block / Mixed),
