@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.1
+
+- Windows notifications and the Start menu showed the old icon: Windows keeps program icons in a cache. The installer
+  and, once after each update, the app now ask Windows to refresh it.
+
 ## 2.7.0
 
 - If Simple Firewall is ended any way other than *Exit* (Task Manager, taskkill, another program, a crash), the

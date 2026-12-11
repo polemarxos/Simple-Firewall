@@ -44,6 +44,8 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
+; Windows caches program icons (Start menu, notifications); refresh it so a new icon shows up after an update
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden nowait skipifdoesntexist
 Filename: "{app}\{#AppExe}"; Parameters: "--enable-startup"; Flags: shellexec runhidden waituntilterminated; Tasks: startup
 Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall shellexec skipifsilent
 ; started by the in-app updater (it passes /UPDATE=1): bring the new version back up in the tray

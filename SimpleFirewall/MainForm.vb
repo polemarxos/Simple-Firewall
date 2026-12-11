@@ -160,6 +160,7 @@ Namespace SimpleFirewall
             StartFirewallWatcher()
             If _settings.AutoCheckUpdates Then _updateTimer.Start()      ' first check 20 seconds after startup
             ShowWatchdogNotice()
+            RefreshIconCacheOnce()
             If Updater.TakeUpdateFailure() Then
                 ' shown a moment later, when the window / tray icon is up
                 Dim t As New System.Windows.Forms.Timer() With {.Interval = 3000}
@@ -649,6 +650,23 @@ Namespace SimpleFirewall
                 If Not _externalChange Then _expectedRules = FirewallManager.BuildExportFile(_fw.GetRules(False))
             Catch ex As Exception
                 Log.Write("Could not read the known rules", ex)
+            End Try
+        End Sub
+
+        ' Windows keeps old program icons in a cache (notifications, Start menu, taskbar). After an update - also of the
+        ' standalone exe, which has no installer to do it - ask Windows once to refresh it, so a new icon appears.
+        Private Sub RefreshIconCacheOnce()
+            Dim v As String = Updater.CurrentVersion().ToString(3)
+            If _settings.IconCacheRefreshedFor = v OrElse Updater.IsDevBuild() Then Return
+            _settings.IconCacheRefreshedFor = v
+            _settings.Save()
+            Try
+                Dim tool As String = SysPaths.System32("ie4uinit.exe")
+                If IO.File.Exists(tool) Then
+                    Process.Start(New ProcessStartInfo(tool, "-show") With {.UseShellExecute = False, .CreateNoWindow = True})?.Dispose()
+                End If
+            Catch ex As Exception
+                Log.Write("Could not refresh the Windows icon cache", ex)
             End Try
         End Sub
 

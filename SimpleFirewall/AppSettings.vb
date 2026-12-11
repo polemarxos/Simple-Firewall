@@ -9,6 +9,7 @@ Namespace SimpleFirewall
     ''' </summary>
     Public Class AppSettings
         Public Property BlockUntilStart As Boolean = False
+        Public Property IconCacheRefreshedFor As String = "" ' version for which the Windows icon cache was refreshed
         Public Property RestartIfClosed As Boolean = True ' watchdog: the guard service restarts the app if something else closes it
         Public Property PopupMode As Integer = 1            ' 1 = notify, 2 = strict
         Public Property Theme As Integer = 0                ' 0 = follow Windows, 1 = light, 2 = dark
