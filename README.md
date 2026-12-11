@@ -5,82 +5,122 @@
 [![Build](https://github.com/polemarxos/Simple-Firewall/actions/workflows/build.yml/badge.svg)](https://github.com/polemarxos/Simple-Firewall/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/polemarxos/Simple-Firewall)](https://github.com/polemarxos/Simple-Firewall/releases/latest)
 
-A friendly desktop front-end for the **Windows 11 / Windows 10 firewall**, written in VB.NET (.NET 10, WinForms).
-Allow or block **incoming and outgoing connections per application**, get asked when a new app connects, and see
-what your PC is talking to.
+Simple Firewall is a small Windows app that makes the built-in Windows Firewall easier to live with. You decide per
+program what may go online, you get a popup when something new tries to connect, and you can see which apps use your
+connection and how much. Written in VB.NET (.NET 10, WinForms) for Windows 10 and 11.
 
-> **Status: early / experimental.** Use it on a test machine or VM first. A wrong rule can cut your network
-> (see [Recovering from a lockout](#recovering-from-a-lockout)). No warranty.
+It's still young. Try it on a spare PC or a VM first: a wrong rule can cut you off from the network (see
+[Recovering from a lockout](#recovering-from-a-lockout)). No warranty.
 
 ## Screenshots
 
-![Rules: one row per application with Incoming and Outgoing columns](docs/screenshots/rules.png)
+![Rules tab](docs/screenshots/rules.png)
 
-| Data usage per app | Settings |
+| Data usage | Settings |
 |---|---|
-| ![Data usage tab with traffic chart](docs/screenshots/data-usage.png) | ![Settings window](docs/screenshots/settings.png) |
+| ![Data usage tab](docs/screenshots/data-usage.png) | ![Settings window](docs/screenshots/settings.png) |
 
-## Features
+## What it does
 
-- **Rules** - allow or block programs, Windows services and Microsoft Store apps, incoming and/or outgoing.
-  One row per application with separate *Incoming* and *Outgoing* columns; the same program in several folders is grouped.
-  Switch a rule between Allow and Block with one click, enable/disable it, make it temporary
-  (15 minutes, 1 hour, 24 hours, until the app closes), import/export your rules as JSON, and
-  **remove the rules of applications that are no longer installed** ("Remove missing apps").
-- **Rule backups** - your rules are saved automatically once a day and before every risky change (import, delete,
-  removing missing apps, restore, update). **Backups...** lists them and restores any of them with one click
-  (your current rules are backed up first, so a restore can be undone).
-- **Connection popups** - a non-modal toast appears when an app without a rule connects. Several new apps that
-  appear together are grouped into one toast. Shows the **publisher, Authenticode signature status and SHA-256**
-  of the program, with a VirusTotal lookup link.
-  - *Notify mode* (default): everything allowed by default, you decide about each new app.
-  - *Strict mode*: outgoing blocked by default, you allow what you need.
-  - Optional **auto-allow of Microsoft-signed apps** (outgoing only, and only from the Windows and Program Files
-    folders; risky tools such as PowerShell or certutil are excluded, also when renamed).
-- **Watches allowed programs** - if an allowed program file is replaced, an update signed by the same publisher is
-  accepted silently; a different publisher, a missing or broken signature (and, optionally, a changed unsigned
-  program) is blocked and you are asked again.
-- **Self-healing rules** - if another program deletes or changes the rules Simple Firewall manages, they are put back.
-  - Optional timeout with a default action.
-- **Connections tab** - live list of connections with reverse-DNS host names and a saved history (CSV export).
-  Recording is **off by default**; while it is off nothing is listed or written to `connections.csv`.
-- **Data usage tab** - bytes downloaded/uploaded per app (last hour, 7 days, 30 days) with charts.
-- **Lockdown** - optionally keep *all* network traffic blocked whenever Simple Firewall is not running
-  (boot, crash, shutdown), using a small Windows service as a guard.
-- **Tray icon shows the state** - grey with a red slash when the firewall is off, an amber dot while a popup waits.
-- **Start with Windows** (minimised to the tray), light / dark / system theme, installer.
-- **Updates** - checks the GitHub releases of this repository and can install new versions
-  (see [Updates](#updates)).
+### Rules
 
-## How it works (and what it can't do)
+Allow or block programs, Windows services and Store apps, for incoming and outgoing traffic separately. Each program
+gets one row with an Incoming and an Outgoing column, and the same program found in several folders is grouped under
+one row. Double-click a cell to switch it between Allow and Block. Rules can be temporary (15 minutes, 1 hour,
+24 hours, or until you close the app), and you can export them to a JSON file and import them on another PC.
 
-Simple Firewall does **not** filter packets itself. It creates, edits and removes rules in the built-in
-**Windows Defender Firewall** through its COM API, so your rules keep working even when the app is closed.
+*Remove missing apps* finds rules for programs that are no longer installed and lets you clean them up.
 
-- Popups are driven by the Windows *Filtering Platform* audit events (event IDs 5156/5157). Windows reports a
-  connection **after** it was allowed or dropped, so the **first connection attempt of a new app is not held**
-  while you decide. In Strict mode it fails and works once you click Allow. Holding a connection needs a signed
-  kernel driver, which this project does not have.
-- Data usage uses ETW kernel network tracing (the `Microsoft.Diagnostics.Tracing.TraceEvent` library).
-- It needs **administrator rights** (the app manifest requests them).
+### Popups
+
+When a program without a rule connects, a small popup appears in the corner. It doesn't steal focus, and several new
+programs that show up at once share one popup. It shows the publisher, whether the file is properly signed, its
+SHA-256 and a VirusTotal link, so you can make an informed choice.
+
+There are two modes:
+
+- **Notify** (default): everything is allowed until you decide otherwise.
+- **Strict**: outgoing traffic is blocked unless you allowed it.
+
+You can set what happens when you don't answer a popup in time, and you can let Microsoft-signed programs through
+automatically (outgoing only). That auto-allow is careful on purpose: it only applies to programs inside the Windows
+and Program Files folders, and tools that malware likes to abuse (PowerShell, cmd, certutil, mshta, rundll32 and
+others) always ask, even when someone renames them.
+
+### Allowed programs are watched
+
+Rules in Windows Firewall follow the program's path. If something replaces an allowed program with another file,
+the new file would get the same access. Simple Firewall remembers who signed each allowed program, and when the file
+changes it compares:
+
+- Same publisher (a normal update of Chrome, Discord, Steam and so on): accepted, no popup.
+- A different publisher, or a signature that is missing or broken: the program is blocked and you are asked again.
+- Unsigned programs can't be told apart from a swapped file, so you are asked about those too. You can turn this
+  off in Settings if one of your unsigned tools updates often.
+
+### Protection against other programs
+
+If another program turns the firewall off or touches the rules Simple Firewall manages, you get a warning, and the
+rules are put back the way they were. If you edit these rules yourself in the Windows Firewall console, turn off
+*Undo rule changes made by other programs* in Settings first.
+
+The tray icon also shows the state at a glance: grey with a red line when the firewall is off, and an amber dot
+while a popup is waiting for you.
+
+### Backups
+
+Your rules are saved once a day and before anything risky: imports, deleting rules, removing missing apps,
+restoring, updating, and putting back rules another program changed. *Backups...* lists the saved copies and
+restores one with a click. Your current rules are saved first, so a restore can be undone too. The last 30 different
+backups are kept.
+
+### Lockdown
+
+Optionally, all traffic stays blocked whenever Simple Firewall isn't running: during boot, after a crash, or while
+shutting down. A small Windows service takes care of this. Lockdown needs *Start with Windows*, which is why that box
+is locked on while Lockdown is on.
+
+### Connections and data usage
+
+The Connections tab lists live connections with host names and can keep a history (CSV export). Recording is off by
+default, and while it's off nothing is written to disk. The Data usage tab shows how much each program downloaded
+and uploaded in the last hour, 7 days or 30 days.
+
+### The rest
+
+Start with Windows (minimised to the tray), light and dark theme, an installer, and automatic updates from this
+repository's releases (see [Updates](#updates)).
+
+## How it works, and its limits
+
+Simple Firewall doesn't filter any traffic itself. It creates and edits rules in the normal Windows Defender
+Firewall through its COM API, so your rules keep working when the app is closed.
+
+- Popups come from the Windows Filtering Platform audit events (5156/5157). Windows reports a connection after it
+  has already been allowed or dropped, so the first attempt of a new program can't be held while you decide. In
+  Strict mode that first attempt fails and the next one works once you click Allow. Holding connections would need a
+  signed kernel driver, which this project doesn't have.
+- Signatures are checked with Windows' own WinVerifyTrust, including Windows files that are signed through catalogs.
+- Data usage comes from ETW kernel network tracing (the `Microsoft.Diagnostics.Tracing.TraceEvent` library).
+- It needs administrator rights.
 
 ## Requirements
 
-- Windows 10 or 11, **64-bit**
+- Windows 10 or 11, 64-bit
 - Administrator rights
 - To build: [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- To build the installer (optional): [Inno Setup](https://jrsoftware.org/isdl.php) 7 or 6
+- To build the installer (optional): [Inno Setup](https://jrsoftware.org/isdl.php) 6 or 7
 
 ## Install
 
-**Option 1 - installer.** Download `SimpleFirewall-Setup-x.y.z.exe` from the
-[Releases](../../releases) page. Installing to *Program Files* is required for *Start with Windows* and *Lockdown*.
+**Installer (recommended).** Download `SimpleFirewall-Setup-x.y.z.exe` from [Releases](../../releases). Start with
+Windows and Lockdown only work when the app is installed in Program Files.
 
-**Option 2 - standalone exe.** Download the zip from Releases and run `SimpleFirewall.exe`
-(no .NET installation needed). Start with Windows and Lockdown are disabled unless the exe is in
-`C:\Program Files\...` (see [Security notes](#security-notes)).
+**Standalone.** Download `SimpleFirewall-win-x64.zip`, unzip it and run `SimpleFirewall.exe`. No .NET install
+needed. Start with Windows and Lockdown stay disabled unless the exe is under `C:\Program Files` (see
+[Security notes](#security-notes) for why).
 
-**Option 3 - build from source.**
+**From source.**
 
 ```bat
 git clone https://github.com/polemarxos/Simple-Firewall.git
@@ -88,156 +128,159 @@ cd Simple-Firewall
 build-installer.bat
 ```
 
-`build-installer.bat` publishes a self-contained single-file `publish\SimpleFirewall.exe` and, if Inno Setup is
-installed, builds `installer-output\SimpleFirewall-Setup-x.y.z.exe`. Options: `fd` (framework-dependent) or
-`folder` (not single-file).
+This publishes a single-file `publish\SimpleFirewall.exe` and, if Inno Setup is installed, builds the setup in
+`installer-output`. Add `fd` for a framework-dependent build or `folder` for a normal folder build.
 
-Run the tests (they don't need Windows or administrator rights, so they also run on Linux):
-
-```bat
-dotnet test tests/SimpleFirewall.Tests/SimpleFirewall.Tests.vbproj
-```
-
-To just run it during development (from an **administrator** terminal):
+To run it while developing (from an administrator terminal):
 
 ```bat
 dotnet run --project SimpleFirewall
 ```
 
-> Windows SmartScreen or your antivirus may warn about the unsigned exe: it is a program that changes firewall
-> rules, registers a service and starts with administrator rights. Review the source and build it yourself if in
-> doubt.
+The tests don't need Windows or admin rights, so they run anywhere:
+
+```bat
+dotnet test tests/SimpleFirewall.Tests/SimpleFirewall.Tests.vbproj
+```
+
+The exe isn't code-signed yet, so SmartScreen or your antivirus may complain. It is a program that changes firewall
+rules, installs a service and runs as administrator, so that's understandable. If you're unsure, read the code and
+build it yourself, or check the download as described in [Security notes](#security-notes).
 
 ## Quick start
 
-1. Start the app (it asks for administrator rights).
-2. **Rules** tab: *+ Add rule* to block or allow a program, or use the popups:
-3. Leave **Connection popups** on *Notify* and use your PC normally. Allow/Block each app when the toast appears.
-   Optionally tick *Auto-allow Microsoft-signed apps* in **Settings**.
-4. When your everyday apps have rules, try *Strict* mode.
-5. Closing the window hides it to the tray. Use the tray icon -> *Exit* to quit.
+1. Start the app and accept the administrator prompt.
+2. Leave popups on *Notify* and use your PC as usual. Allow or block each program when its popup appears. In Settings
+   you can let Microsoft-signed programs through automatically.
+3. Use *+ Add rule* for programs you want to block or allow up front.
+4. Once your everyday programs have rules, switch to *Strict*.
+5. Closing the window keeps the app running in the tray. To quit, right-click the tray icon and choose *Exit*.
 
 ## Updates
 
-Simple Firewall checks the [Releases](https://github.com/polemarxos/Simple-Firewall/releases) of this repository
-20 seconds after it starts and then every 6 hours (Settings -> *Updates*, or tray icon -> *Check for updates*).
-When a newer version exists, a link appears in the status bar.
+The app checks this repository's [releases](https://github.com/polemarxos/Simple-Firewall/releases) 20 seconds after
+it starts and then every 6 hours. You can also check from Settings or the tray menu. When there's a new version, a
+link appears in the status bar and the update window shows a short list of what changed.
 
-- **Installed with the setup program:** the setup is downloaded and run silently, then the app restarts.
-- **Standalone exe:** the new exe is downloaded and swapped in after the app closes, then it restarts.
-- **Verification:** only `https://github.com` downloads are accepted and the file must match the SHA-256 published
-  with the release (GitHub's asset digest or `SHA256SUMS.txt`). Without a published checksum the update is never
-  installed automatically; you are asked first.
-- **Install without asking** is optional (Settings) and off by default.
-- Development builds (`dotnet run`) never replace themselves.
+- Installed with the setup: the new setup is downloaded and run silently, then the app restarts.
+- Standalone: the new exe replaces the old one after the app closes. If the file is still in use (an antivirus scan,
+  for example), it keeps trying for up to a minute, and if it still can't, you're told at the next start.
+- Downloads are only accepted from github.com and must match the SHA-256 published with the release. An update
+  without a published checksum is never installed automatically.
+- Installing without asking is optional and off by default.
+- Development builds never replace themselves.
 
-### Publishing a release (maintainers)
+### Releasing (for maintainers)
 
-Releases are made **automatically** by GitHub Actions (`.github/workflows/build.yml`):
+Releases are made by GitHub Actions (`.github/workflows/build.yml`). To publish one:
 
-1. Change the code and raise `<Version>` in `SimpleFirewall/SimpleFirewall.vbproj`
-   (patch for fixes, e.g. 2.1.3 -> 2.1.4; minor for new features). Add a line to `CHANGELOG.md`.
-2. Push to `main`. The workflow builds the standalone zip and the installer, writes `SHA256SUMS.txt`, and - because
-   that version has no release yet - creates the release `x.y.z` with all three files attached.
-3. Installed copies find the new release and update themselves.
+1. Make the change, raise `<Version>` in `SimpleFirewall/SimpleFirewall.vbproj` (patch for fixes, minor for new
+   features) and add a section for it to `CHANGELOG.md`.
+2. Push to `main`.
 
-Pushes that keep the same `<Version>` only build (nothing is released twice). You can also release by hand from
-**Actions -> Build -> Run workflow** (the *create_release* box) or by pushing a tag such as `v2.2.0`.
-The version must always be higher than the previous one. Pre-releases are offered to users too.
+The workflow runs the tests, builds the zip and the installer, writes `SHA256SUMS.txt`, records build provenance, and
+creates the release with that version's CHANGELOG section as its text. A failing test stops everything, and a push
+that keeps the same version only builds. You can also start a release from *Actions > Build > Run workflow*, or by
+pushing a tag like `v2.5.0`.
 
-NuGet package versions are pinned in `SimpleFirewall/packages.lock.json` and CI restores in locked mode. After
-changing packages, regenerate it with `dotnet restore SimpleFirewall/SimpleFirewall.vbproj -r win-x64 --force-evaluate`
-(the `-r win-x64` matters) and commit it. Dependabot proposes package and action updates.
+NuGet versions are locked in `SimpleFirewall/packages.lock.json`. After changing packages, regenerate it with
+`dotnet restore SimpleFirewall/SimpleFirewall.vbproj -r win-x64 --force-evaluate` (don't leave out `-r win-x64`) and
+commit it. Dependabot suggests package and action updates every week.
 
 ## Recovering from a lockout
 
-Strict mode and Lockdown can block your network if misconfigured.
+Strict mode and Lockdown can leave you without network access if something goes wrong. Starting the app lifts the
+lockdown rules right away, and switching popups back to *Notify* restores the normal outbound setting. If the app
+won't start, run this in an administrator terminal:
 
-- Switch **Connection popups** back to *Notify* (it restores the original outbound default), or in an administrator terminal:
+```bat
+netsh advfirewall set allprofiles firewallpolicy blockinbound,allowoutbound
+netsh advfirewall firewall delete rule name="VBFW Lockdown (Outbound)"
+netsh advfirewall firewall delete rule name="VBFW Lockdown (Inbound)"
+sc stop SimpleFirewallGuard
+sc delete SimpleFirewallGuard
+```
 
-  ```bat
-  netsh advfirewall set allprofiles firewallpolicy blockinbound,allowoutbound
-  netsh advfirewall firewall delete rule name="VBFW Lockdown (Outbound)"
-  netsh advfirewall firewall delete rule name="VBFW Lockdown (Inbound)"
-  sc stop SimpleFirewallGuard
-  sc delete SimpleFirewallGuard
-  ```
-
-- Starting the app lifts the lockdown rules immediately.
-
-## Where data is stored
+## Where things are stored
 
 | What | Where |
 |---|---|
-| Settings, connection history, usage data, log | `%AppData%\SimpleFirewall\` (`settings.json`, `connections.csv`, `usage.json`, `app.log`) |
-| Rule backups (newest 30) | `%ProgramData%\SimpleFirewall\backups\rules-<date>-<reason>.json` |
-| Lockdown marker (read by the guard service) | `%ProgramData%\SimpleFirewall\lockdown.on` |
-| Firewall rules | Windows Defender Firewall, group `SimpleFirewall (VB)`; lockdown rules: group `SimpleFirewall Lockdown` |
+| Connection history, usage data, log | `%AppData%\SimpleFirewall\` (`connections.csv`, `usage.json`, `app.log`) |
+| Settings | `%ProgramData%\SimpleFirewall\settings.json` |
+| Rule backups (last 30) | `%ProgramData%\SimpleFirewall\backups\` |
+| Who signed each allowed program | `%ProgramData%\SimpleFirewall\exe-identities.json` |
+| Lockdown marker, update downloads | `%ProgramData%\SimpleFirewall\` |
+| The rules themselves | Windows Defender Firewall, group `SimpleFirewall (VB)` (lockdown: `SimpleFirewall Lockdown`) |
+
+Only administrators can change `%ProgramData%\SimpleFirewall`, so a normal program can't tamper with your settings,
+backups or update files.
 
 ## Command-line switches
 
-| Switch | Purpose |
+| Switch | What it's for |
 |---|---|
-| `--tray` | start hidden in the tray (used by the sign-in task) |
-| `--service` | run as the lockdown guard service (used by the Service Control Manager) |
+| `--tray` | start hidden in the tray (used at sign-in) |
+| `--service` | run as the lockdown guard service |
 | `--enable-startup` | create the sign-in task (used by the installer) |
-| `--uninstall` | remove task + service + lockdown rules (used by the uninstaller) |
-| `--remove-rules` | delete every rule created by Simple Firewall |
+| `--uninstall` | remove the task, the service and the lockdown rules (used by the uninstaller) |
+| `--remove-rules` | delete every rule Simple Firewall created |
+| `--no-hardening` | skip the process protection, for debugging |
 
 ## Security notes
 
-See [SECURITY.md](SECURITY.md) for what is and is not protected.
+[SECURITY.md](SECURITY.md) explains what is and isn't protected. In short:
 
-- Settings and downloaded updates are stored in `%ProgramData%\SimpleFirewall` (administrators only).
-- Other programs that turn the firewall off or change our rules trigger a warning (Settings -> *Alert me when...*),
-  and changed or deleted rules are put back (Settings -> *Undo rule changes made by other programs*).
-- Rules follow the program's path. Allowed programs are therefore watched: when the file changes, its publisher and
-  signature are compared with what you allowed (records in `%ProgramData%\SimpleFirewall\exe-identities.json`).
-- The running process is protected against ordinary termination/injection by administrators (use the tray menu
-  -> *Exit*, or Task Manager). Start with `--no-hardening` when debugging.
+- The app runs as administrator and can install a scheduled task and a service. To avoid giving other users a way
+  to gain admin rights, those are only set up when the exe is in Program Files or Windows, which normal users can't
+  modify.
+- The running process is protected against being killed or injected into by ordinary tools. Use *Exit* in the tray
+  menu to close it, or start it with `--no-hardening` while debugging.
+- Every Windows tool the app starts is called by its full System32 path, and DLLs are only loaded from System32.
+- Auto-allow trusts a valid Authenticode signature from "Microsoft Corporation". Someone who can install their own
+  trusted root certificate on your PC could fake that, but at that point they already control the machine.
 
-- The program runs elevated and can install a scheduled task and a service. To prevent privilege escalation,
-  those features are only set up when the exe lives in **Program Files** or **Windows** (folders that standard users
-  cannot modify).
-- The Microsoft-signed auto-allow relies on a *valid* Authenticode signature whose certificate names
-  "Microsoft Corporation" (checked with Windows' WinVerifyTrust). Someone who can install their own trusted root
-  certificate could fake that. Windows tools that malware abuses are recognised by the original name stored inside
-  the file, so a renamed copy (for example `certutil.exe` saved as `update.exe`) still asks, and a Microsoft-signed
-  file outside Windows / Program Files always asks.
-- **Checking a download:** every release file has GitHub build provenance, a signed record that it was built by this
-  repository's workflow from a specific commit. With the [GitHub CLI](https://cli.github.com/):
-  `gh attestation verify SimpleFirewall-Setup-x.y.z.exe -R polemarxos/Simple-Firewall`
-- The build uses GitHub Actions pinned to exact commits, a locked NuGet restore and least-privilege permissions.
-- Please report vulnerabilities privately - see [SECURITY.md](SECURITY.md).
+### Checking a download
+
+Every release file comes with GitHub build provenance, a signed record that it was built by this repository's
+workflow from a specific commit and not uploaded by hand. With the [GitHub CLI](https://cli.github.com/):
+
+```bat
+gh attestation verify SimpleFirewall-Setup-2.4.0.exe -R polemarxos/Simple-Firewall
+```
+
+The build itself uses GitHub Actions pinned to exact commits, a locked NuGet restore and the minimum permissions
+each step needs.
+
+Found a security problem? Please report it privately as described in [SECURITY.md](SECURITY.md).
 
 ## Project layout
 
 ```
-SimpleFirewall/        VB.NET WinForms project
-  FirewallManager.vb     Windows Firewall COM wrapper (rules, lockdown, cache, import/export)
-  ConnectionMonitor.vb   Security-log (5156/5157) watcher for popups and history
-  ToastForm.vb           grouped, non-modal toast
-  FileTrust.vb           publisher / signature / SHA-256 check
-  Authenticode.vb        signature check with WinVerifyTrust (embedded and catalog signatures)
-  ExeGuard.vb            watches allowed program files for replacement
-  UsageTracker.vb        ETW data usage
-  GuardService.vb        lockdown guard service
-  StartupManager.vb      sign-in task + guard service installation
-  RuleBackups.vb         automatic rule backups and restore
-  Updater.vb             update check, download, checksum, install
-  MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   user interface
-tests/                 automated tests (xUnit), run by every GitHub build
-installer/             Inno Setup script
-.github/workflows/     build, tests + automatic release
-docs/                  icon and screenshots for this README
-tools/make_icons.py    draws app.ico and the tray icons (python, cairocffi, Pillow)
-build-installer.bat    publish + installer build
+SimpleFirewall/          the app (VB.NET, WinForms)
+  FirewallManager.vb       Windows Firewall rules through COM
+  ConnectionMonitor.vb     reads connection events for popups and history
+  ToastForm.vb             the popup
+  FileTrust.vb             publisher, signature, SHA-256, auto-allow rules
+  Authenticode.vb          signature check with WinVerifyTrust
+  ExeGuard.vb              watches allowed programs for replaced files
+  RuleBackups.vb           backups and restore
+  UsageTracker.vb          data usage per program
+  GuardService.vb          the lockdown service
+  StartupManager.vb        sign-in task and service setup
+  Updater.vb               update check, download, checksum, install
+  MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   the windows
+tests/                   automated tests, run on every build
+installer/               Inno Setup script
+tools/make_icons.py      draws the app and tray icons (Python with cairocffi and Pillow)
+docs/                    icon and screenshots used here
+build-installer.bat      local build of the exe and the setup
 ```
 
 ## Contributing
 
-Issues and pull requests are welcome. When reporting a bug please include your Windows version, how you installed
-the app and the relevant part of `%AppData%\SimpleFirewall\app.log` (Settings -> *Open log folder*).
+Issues and pull requests are welcome. If you report a bug, please mention your Windows version, whether you used
+the installer or the standalone exe, and the relevant lines from `%AppData%\SimpleFirewall\app.log` (Settings >
+*Open log folder*).
 
 ## License
 
