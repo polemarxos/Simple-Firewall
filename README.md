@@ -105,8 +105,8 @@ None of this keeps writing to the disk. Watching costs nothing, and the copy and
 the app saves a file anyway (a few KB). A program with administrator rights could still get around all of it, but
 it would have to go after Simple Firewall specifically, and it would most likely be noticed.
 
-The tray icon also shows the state at a glance: grey with a red line when the firewall is off, and an amber dot
-while a popup is waiting for you. Its menu can also turn the firewall off and on, and has a panic button:
+The tray icon also shows the state at a glance: grey with a red line when the firewall is off, an amber dot
+while a popup is waiting for you, and a green up arrow when a new version is available. Its menu can also turn the firewall off and on, and has a panic button:
 *Block all internet now* cuts every connection in and out until you choose *Restore internet*. The block stays in
 place even if the app is closed, killed or restarted, and the tray icon turns red while it's on.
 

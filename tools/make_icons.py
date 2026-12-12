@@ -1,5 +1,5 @@
 # Draws the Simple Firewall icon: a navy shield with a brick wall and a flame inside, plus the tray variants
-# for "firewall off" (grey, red line), "a popup is waiting" (amber dot) and "all internet blocked" (red).
+# for "firewall off" (grey, red line), "a popup is waiting" (amber dot), "update available" (green up arrow) and "all internet blocked" (red).
 #   python tools/make_icons.py SimpleFirewall        (needs: pip install cairocffi pillow)
 # Sizes up to 24 px use a simpler drawing (two rows of bricks, thicker rim) so they stay sharp in the tray.
 import sys
@@ -82,6 +82,16 @@ def draw(size, v, variant="on"):
         c.move_to(11,55); c.line_to(53,9); c.set_line_cap(cairo.LINE_CAP_ROUND)
         c.set_line_width(10 if small else 8); c.set_source_rgb(*rgb("#1f1f1f")); c.stroke_preserve()
         c.set_line_width(6.5 if small else 5); c.set_source_rgb(*rgb("#ff3b30")); c.stroke()
+    if variant=="update":       # green badge with a white up arrow: a new version is available
+        r = 15 if small else 13
+        cx, cy = 64-r-1, r+1
+        c.arc(cx,cy,r+2.5,0,2*math.pi); c.set_source_rgb(.1,.1,.1); c.fill()
+        c.arc(cx,cy,r,0,2*math.pi); c.set_source_rgb(*rgb("#22c55e")); c.fill()
+        a = r*0.62
+        c.set_source_rgb(1,1,1); c.set_line_width(r*0.36 if small else r*0.3)
+        c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND)
+        c.move_to(cx,cy+a); c.line_to(cx,cy-a); c.stroke()
+        c.move_to(cx-a*0.75,cy-a*0.1); c.line_to(cx,cy-a); c.line_to(cx+a*0.75,cy-a*0.1); c.stroke()
     if variant=="alert":
         r = 14 if small else 12
         c.arc(64-r-1,r+1,r+2.5,0,2*math.pi); c.set_source_rgb(.12,.12,.12); c.fill()
@@ -106,5 +116,6 @@ if __name__ == "__main__":
     save_ico(f"{out}/app.ico", "on", [16, 20, 24, 32, 40, 48, 64, 128, 256])
     save_ico(f"{out}/tray-off.ico", "off", [16, 20, 24, 32, 40, 48])
     save_ico(f"{out}/tray-alert.ico", "alert", [16, 20, 24, 32, 40, 48])
+    save_ico(f"{out}/tray-update.ico", "update", [16, 20, 24, 32, 40, 48])
     save_ico(f"{out}/tray-blocked.ico", "on", [16, 20, 24, 32, 40, 48], v="red")
     draw(160, "navy").save("docs/icon.png")

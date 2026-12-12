@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.0
+
+- The tray icon gets a green up arrow when a new version is available. A waiting popup, firewall off and the
+  internet block still take priority, since they need you first
+
 ## 2.12.1
 
 - Fixed: allowing Visual Studio's BackgroundDownload.exe (and similar Temp apps) still wasn't remembered. Visual

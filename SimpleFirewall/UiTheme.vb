@@ -174,7 +174,7 @@ Namespace SimpleFirewall
 
         ''' <summary>
         ''' Tray icon in the exact small-icon size of this screen (16 px at 100 %, 20 at 125 %, 24 at 150 %...).
-        ''' resourceName: "app.ico" (firewall on), "tray-off.ico" (firewall off) or "tray-alert.ico" (a popup is waiting).
+        ''' resourceName: "app.ico" (firewall on), "tray-off.ico" (firewall off) or "tray-alert.ico" (a popup is waiting), "tray-update.ico" (update available). "tray-update.ico" (update available).
         ''' </summary>
         Public Function TrayIcon(Optional resourceName As String = "app.ico") As Icon
             Dim ic As Icon = Nothing

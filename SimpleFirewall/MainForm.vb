@@ -1024,9 +1024,11 @@ Namespace SimpleFirewall
         Private _firewallOn As Boolean = True
         Private _trayState As String = ""
 
-        ''' <summary>Tray icon shows the state: grey with a red slash when the firewall is off, an amber dot while a popup waits.</summary>
+        ''' <summary>Tray icon shows the state: grey with a red slash when the firewall is off, an amber dot while a popup waits, a green up arrow when an update is available.</summary>
         Private Sub UpdateTrayIcon()
-            Dim state As String = If(_panic, "tray-blocked.ico", If(Not _firewallOn, "tray-off.ico", If(_pending.Count > 0, "tray-alert.ico", "app.ico")))
+            ' most important first: all internet blocked, firewall off, popup waiting, update available
+            Dim state As String = If(_panic, "tray-blocked.ico", If(Not _firewallOn, "tray-off.ico",
+                                  If(_pending.Count > 0, "tray-alert.ico", If(_update IsNot Nothing, "tray-update.ico", "app.ico"))))
             If state = _trayState Then Return
             _trayState = state
             _tray.Icon = UiTheme.TrayIcon(state)
@@ -2147,6 +2149,7 @@ Namespace SimpleFirewall
                 If info Is Nothing OrElse info.Version <= Updater.CurrentVersion() Then
                     _update = Nothing
                     lblUpdate.Visible = False
+                    UpdateTrayIcon()
                     If manual Then
                         MessageBox.Show(Me, Tr("You are up to date (version {0}).", Updater.CurrentVersion().ToString(3)), Tr("Updates"),
                                         MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -2155,6 +2158,7 @@ Namespace SimpleFirewall
                 End If
 
                 _update = info
+                UpdateTrayIcon()
                 lblUpdate.Text = Tr("Update available: v{0} - click to install", info.Version.ToString(3))
                 Dim wasVisible As Boolean = lblUpdate.Visible
                 lblUpdate.Visible = True
