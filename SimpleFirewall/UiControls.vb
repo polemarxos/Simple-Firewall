@@ -297,7 +297,7 @@ Namespace SimpleFirewall
             Next
 
             If n = 0 OrElse maxV = 0 Then
-                TextRenderer.DrawText(g, "No traffic recorded yet", _fSmall, plot, UiTheme.TextMuted,
+                TextRenderer.DrawText(g, Tr("No traffic recorded yet"), _fSmall, plot, UiTheme.TextMuted,
                                       TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
                 Return
             End If

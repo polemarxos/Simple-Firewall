@@ -77,18 +77,18 @@ Namespace SimpleFirewall
             Dim pic As New PictureBox() With {.Location = New Point(P(14), P(14)), .Size = New Size(P(36), P(36)), .SizeMode = PictureBoxSizeMode.Zoom}
             pic.Image = IconCache.ForPath(info.Path)
 
-            lblName.Text = info.DisplayName & If(info.IsStorePackage, "  (Store app)", "")
+            lblName.Text = info.DisplayName & If(info.IsStorePackage, Tr("  (Store app)"), "")
             lblName.Font = New Font("Segoe UI Semibold", 10.5F)
             lblName.Location = New Point(P(60), P(10))
             lblName.Size = New Size(rowWidth - P(60) - P(190), P(24))
             lblName.AutoEllipsis = True
 
-            btnAllow.Text = "Allow"
+            btnAllow.Text = Tr("Allow")
             btnAllow.Size = New Size(P(84), P(30))
             btnAllow.Location = New Point(rowWidth - P(14) - P(84) * 2 - P(8), P(10))
             UiTheme.StyleButton(btnAllow, ButtonKind.Success)
             btnAllow.Height = P(30)
-            btnBlock.Text = "Block"
+            btnBlock.Text = Tr("Block")
             btnBlock.Size = New Size(P(84), P(30))
             btnBlock.Location = New Point(rowWidth - P(14) - P(84), P(10))
             UiTheme.StyleButton(btnBlock, ButtonKind.Danger)
@@ -97,7 +97,7 @@ Namespace SimpleFirewall
             AddHandler btnBlock.Click, Sub() Decide(PromptDecision.Block, False)
 
             Dim arrow As String = If(info.Inbound, ChrW(&H2193), ChrW(&H2191))
-            lblWhat.Text = If(info.Inbound, "wants to accept an incoming connection", "wants to connect") &
+            lblWhat.Text = If(info.Inbound, Tr("wants to accept an incoming connection"), Tr("wants to connect")) &
                            $"   {arrow} {info.RemoteAddress}:{info.RemotePort} ({info.Protocol})"
             lblWhat.Tag = "muted"
             If info.Note <> "" Then                     ' e.g. "changed: no longer signed" - shown in red
@@ -110,13 +110,13 @@ Namespace SimpleFirewall
             lblWhat.AutoEllipsis = True
 
             lblTrust.Tag = "keep"
-            lblTrust.Text = "Checking publisher and signature..."
+            lblTrust.Text = Tr("Checking publisher and signature...")
             lblTrust.Location = New Point(P(60), P(58))
             lblTrust.Size = New Size(rowWidth - P(74), P(20))
             lblTrust.AutoEllipsis = True
             lblTrust.ForeColor = UiTheme.TextMuted
 
-            lnkMore.Text = "More options " & ChrW(&H25BE)
+            lnkMore.Text = Tr("More options ") & ChrW(&H25BE)
             lnkMore.AutoSize = True
             lnkMore.Location = New Point(P(60), P(80))
             AddHandler lnkMore.LinkClicked, Sub() ToggleMore()
@@ -166,7 +166,7 @@ Namespace SimpleFirewall
             lblHash.Font = New Font("Consolas", 8.5F)
             lblHash.Location = New Point(P(60), P(42))
             lblHash.Size = New Size(rowWidth - P(60) - P(150), P(18))
-            lblHash.Text = "SHA-256: ..."
+            lblHash.Text = Tr("SHA-256: ...")
 
             lnkCopy.Text = "Copy"
             lnkCopy.AutoSize = True
@@ -191,14 +191,14 @@ Namespace SimpleFirewall
                                               End If
                                           End Sub
 
-            Dim lblRemember As New Label() With {.Text = "Remember my choice", .AutoSize = True, .Location = New Point(P(60), P(68)), .Font = New Font("Segoe UI Semibold", 9.0F)}
+            Dim lblRemember As New Label() With {.Text = Tr("Remember my choice"), .AutoSize = True, .Location = New Point(P(60), P(68)), .Font = New Font("Segoe UI Semibold", 9.0F)}
             cboDuration.DropDownStyle = ComboBoxStyle.DropDownList
             cboDuration.Items.AddRange(DurationHelper.Labels)
             cboDuration.SelectedIndex = 0
             cboDuration.Location = New Point(P(60), P(90))
             cboDuration.Width = P(190)
 
-            chkBoth.Text = "Incoming and outgoing"
+            chkBoth.Text = Tr("Incoming and outgoing")
             chkBoth.AutoSize = True
             chkBoth.Location = New Point(P(266), P(92))
 
@@ -206,17 +206,17 @@ Namespace SimpleFirewall
             Dim extra As New List(Of Control) From {lblDetail, lblHash, lnkCopy, lnkVt, lblRemember, cboDuration, chkBoth}
 
             If info_HasServices() Then
-                Dim lblApply As New Label() With {.Text = "Apply to", .AutoSize = True, .Location = New Point(P(60), P(122)), .Font = New Font("Segoe UI Semibold", 9.0F)}
+                Dim lblApply As New Label() With {.Text = Tr("Apply to"), .AutoSize = True, .Location = New Point(P(60), P(122)), .Font = New Font("Segoe UI Semibold", 9.0F)}
                 cboApply.DropDownStyle = ComboBoxStyle.DropDownList
                 cboApply.Location = New Point(P(60), P(144))
                 cboApply.Width = rowWidth - P(74)
                 If Info.Services.Count > 1 Then
-                    cboApply.Items.Add(New ApplyChoice With {.Text = $"All {Info.Services.Count} services in this process", .Kind = 0})
+                    cboApply.Items.Add(New ApplyChoice With {.Text = Tr("All {0} services in this process", Info.Services.Count), .Kind = 0})
                 End If
                 For Each s In Info.Services
-                    cboApply.Items.Add(New ApplyChoice With {.Text = "Only the service """ & s & """", .Kind = 1, .Service = s})
+                    cboApply.Items.Add(New ApplyChoice With {.Text = Tr("Only the service ""{0}""", s), .Kind = 1, .Service = s})
                 Next
-                cboApply.Items.Add(New ApplyChoice With {.Text = "Everything run by " & Path.GetFileName(Info.Path) & " (all Windows services)", .Kind = 2})
+                cboApply.Items.Add(New ApplyChoice With {.Text = Tr("Everything run by {0} (all Windows services)", Path.GetFileName(Info.Path)), .Kind = 2})
                 cboApply.SelectedIndex = 0
                 extra.Add(lblApply)
                 extra.Add(cboApply)
@@ -236,7 +236,7 @@ Namespace SimpleFirewall
             _expanded = Not _expanded
             pnlMore.Visible = _expanded
             Height = If(_expanded, _collapsedH + _moreH, _collapsedH)
-            lnkMore.Text = If(_expanded, "Fewer options " & ChrW(&H25B4), "More options " & ChrW(&H25BE))
+            lnkMore.Text = If(_expanded, Tr("Fewer options ") & ChrW(&H25B4), Tr("More options ") & ChrW(&H25BE))
             RaiseEvent LayoutChanged(Me, EventArgs.Empty)
         End Sub
 
@@ -257,26 +257,26 @@ Namespace SimpleFirewall
             Select Case t.Status
                 Case "Valid"
                     If t.IsMicrosoft Then
-                        text = ChrW(&H2713) & "  Microsoft Corporation - verified signature"
+                        text = ChrW(&H2713) & "  " & Tr("Microsoft Corporation - verified signature")
                     Else
-                        text = ChrW(&H2713) & "  Signed by " & If(t.Publisher <> "", t.Publisher, "(unknown)") & " - valid signature"
+                        text = ChrW(&H2713) & "  " & Tr("Signed by {0} - valid signature", If(t.Publisher <> "", t.Publisher, Tr("(unknown)")))
                     End If
                     color = UiTheme.AllowBadgeFore
                 Case "NotSigned"
-                    text = ChrW(&H26A0) & "  Not digitally signed - the publisher cannot be verified"
+                    text = ChrW(&H26A0) & "  " & Tr("Not digitally signed - the publisher cannot be verified")
                     color = UiTheme.Warn
                 Case "Invalid"
-                    text = ChrW(&H2717) & "  Signature is invalid or not trusted (" & t.RawStatus & ")"
+                    text = ChrW(&H2717) & "  " & Tr("Signature is invalid or not trusted ({0})", t.RawStatus)
                     color = UiTheme.Red
                 Case Else
-                    text = "Could not verify the signature"
+                    text = Tr("Could not verify the signature")
                     color = UiTheme.TextMuted
             End Select
             lblTrust.Text = text
             lblTrust.ForeColor = color
 
             _sha = t.Sha256
-            lblHash.Text = If(_sha <> "", "SHA-256: " & _sha.Substring(0, 32) & "...", "SHA-256: (not available)")
+            lblHash.Text = If(_sha <> "", Tr("SHA-256: ") & _sha.Substring(0, 32) & "...", Tr("SHA-256: (not available)"))
         End Sub
 
         ' ---------- decisions ----------
@@ -362,7 +362,7 @@ Namespace SimpleFirewall
             DoubleBuffered = True
             StartPosition = FormStartPosition.Manual
             Icon = UiTheme.AppIcon()
-            Text = "Simple Firewall"
+            Text = Tr("Simple Firewall")
             Font = New Font("Segoe UI", 9.0F)
             Tag = "card"
             _width = P(540)
@@ -391,12 +391,12 @@ Namespace SimpleFirewall
             lblCountdown.Tag = "muted"
             lblCountdown.Location = New Point(P(14), P(17))
             lblCountdown.Size = New Size(P(260), P(20))
-            btnBlockAll.Text = "Block all"
+            btnBlockAll.Text = Tr("Block all")
             btnBlockAll.Size = New Size(P(110), P(34))
             btnBlockAll.Location = New Point(_width - P(14) - P(110), P(9))
             UiTheme.StyleButton(btnBlockAll, ButtonKind.Danger)
             btnBlockAll.Height = P(34)
-            btnAllowAll.Text = "Allow all"
+            btnAllowAll.Text = Tr("Allow all")
             btnAllowAll.Size = New Size(P(110), P(34))
             btnAllowAll.Location = New Point(_width - P(14) - P(110) * 2 - P(8), P(9))
             UiTheme.StyleButton(btnAllowAll, ButtonKind.Success)
@@ -448,7 +448,7 @@ Namespace SimpleFirewall
         End Function
 
         Private Sub UpdateHeader()
-            lblTitle.Text = If(_rows.Count <= 1, "Connection request", $"{_rows.Count} connection requests")
+            lblTitle.Text = If(_rows.Count <= 1, Tr("Connection request"), Tr("{0} connection requests", _rows.Count))
             btnAllowAll.Visible = (_rows.Count > 1)
             btnBlockAll.Visible = (_rows.Count > 1)
             UpdateCountdownText()
@@ -460,9 +460,9 @@ Namespace SimpleFirewall
                 Return
             End If
             Select Case _timeoutAction
-                Case 0 : lblCountdown.Text = $"No answer: blocking for 1 hour in {_remaining}s"
-                Case 1 : lblCountdown.Text = $"No answer: allowing for 1 hour in {_remaining}s"
-                Case Else : lblCountdown.Text = $"No answer: asking again later in {_remaining}s"
+                Case 0 : lblCountdown.Text = Tr("No answer: blocking for 1 hour in {0}s", _remaining)
+                Case 1 : lblCountdown.Text = Tr("No answer: allowing for 1 hour in {0}s", _remaining)
+                Case Else : lblCountdown.Text = Tr("No answer: asking again later in {0}s", _remaining)
             End Select
         End Sub
 
@@ -501,7 +501,7 @@ Namespace SimpleFirewall
                 Return
             End If
             If Bounds.Contains(Cursor.Position) Then
-                lblCountdown.Text = "Paused while the pointer is over this window"
+                lblCountdown.Text = Tr("Paused while the pointer is over this window")
                 Return
             End If
 

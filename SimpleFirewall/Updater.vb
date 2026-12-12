@@ -80,16 +80,16 @@ Namespace SimpleFirewall
         ''' </summary>
         Public Async Function LoadVerifiedSumsAsync(info As UpdateInfo) As Task(Of String)
             If info.SumsUrl = "" Then
-                If SigningRequired Then Throw New InvalidDataException("This release has no signed checksums, so it is not trusted.")
+                If SigningRequired Then Throw New InvalidDataException(Tr("This release has no signed checksums, so it is not trusted."))
                 Return ""
             End If
             Dim sums As Byte() = Await Http.GetByteArrayAsync(info.SumsUrl)
             If SigningRequired Then
-                If info.SigUrl = "" Then Throw New InvalidDataException("This release is not signed with the Simple Firewall signing key, so it is not trusted.")
+                If info.SigUrl = "" Then Throw New InvalidDataException(Tr("This release is not signed with the Simple Firewall signing key, so it is not trusted."))
                 Dim sig As Byte() = Await Http.GetByteArrayAsync(info.SigUrl)
                 If Not VerifySumsSignature(sums, sig) Then
                     Log.Write("SECURITY ALERT: release " & info.Tag & " has an invalid signature")
-                    Throw New InvalidDataException("The signature of this release is not valid. It may have been tampered with, so it is not trusted.")
+                    Throw New InvalidDataException(Tr("The signature of this release is not valid. It may have been tampered with, so it is not trusted."))
                 End If
             End If
             Return Text.Encoding.UTF8.GetString(sums)
@@ -290,7 +290,7 @@ Namespace SimpleFirewall
 
 
         Private Async Function DownloadAsync(url As String, destPath As String, onProgress As Action(Of Integer)) As Task
-            If Not IsGithubUrl(url) Then Throw New InvalidOperationException("Refusing to download from " & url)
+            If Not IsGithubUrl(url) Then Throw New InvalidOperationException(Tr("Refusing to download from {0}", url))
             Using req As New HttpRequestMessage(HttpMethod.Get, url)
                 req.Headers.Accept.ParseAdd("application/octet-stream")
                 Using resp = Await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead)
@@ -331,7 +331,7 @@ Namespace SimpleFirewall
                     End If
                 Next
             End Using
-            Throw New InvalidDataException("SimpleFirewall.exe was not found inside " & Path.GetFileName(zipPath))
+            Throw New InvalidDataException(Tr("SimpleFirewall.exe was not found inside {0}", Path.GetFileName(zipPath)))
         End Function
 
         ''' <summary>Downloads the right file for this installation and checks its SHA-256 (Verified = True when it matched).</summary>
@@ -353,10 +353,10 @@ Namespace SimpleFirewall
             ElseIf Not bySetup AndAlso info.ZipUrl <> "" Then
                 url = info.ZipUrl : name = info.ZipName : expected = info.ZipSha256
             Else
-                Throw New InvalidOperationException("This release has no download that fits how Simple Firewall is installed here. Open the releases page and update manually.")
+                Throw New InvalidOperationException(Tr("This release has no download that fits how Simple Firewall is installed here. Open the releases page and update manually."))
             End If
             If SigningRequired AndAlso expected = "" Then
-                Throw New InvalidDataException(name & " is not listed in the release's signed checksums, so it is not trusted.")
+                Throw New InvalidDataException(Tr("{0} is not listed in the release's signed checksums, so it is not trusted.", name))
             End If
 
             SecureStore.Ensure()      ' downloads go to a folder only administrators can write to
@@ -377,7 +377,7 @@ Namespace SimpleFirewall
                 Dim actual As String = Sha256File(dest)
                 If Not actual.Equals(expected, StringComparison.OrdinalIgnoreCase) Then
                     File.Delete(dest)
-                    Throw New InvalidDataException("The downloaded file does not match the SHA-256 checksum published with the release. It was deleted.")
+                    Throw New InvalidDataException(Tr("The downloaded file does not match the SHA-256 checksum published with the release. It was deleted."))
                 End If
                 verified = True
             End If
@@ -402,7 +402,7 @@ Namespace SimpleFirewall
         ''' <summary>Checks that the downloaded file is still exactly the one that was verified/approved.</summary>
         Public Sub Recheck(prepared As PreparedUpdate)
             If Not File.Exists(prepared.FilePath) OrElse Not Sha256File(prepared.FilePath).Equals(prepared.FileSha256, StringComparison.OrdinalIgnoreCase) Then
-                Throw New InvalidDataException("The downloaded update file changed after it was checked. Nothing was installed.")
+                Throw New InvalidDataException(Tr("The downloaded update file changed after it was checked. Nothing was installed."))
             End If
         End Sub
 

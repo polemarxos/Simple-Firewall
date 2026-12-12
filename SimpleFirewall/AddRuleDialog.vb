@@ -38,7 +38,7 @@ Namespace SimpleFirewall
         Public Sub New()
             AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
-            Text = "Add application rule"
+            Text = Tr("Add application rule")
             Icon = UiTheme.AppIcon()
             Font = New Font("Segoe UI", 9.0F)
             Tag = "card"
@@ -50,17 +50,17 @@ Namespace SimpleFirewall
             ClientSize = New Size(560, 410)
 
             Dim lblTitle As New Label() With {.Text = "Add rule", .Font = New Font("Segoe UI Semibold", 13.0F), .AutoSize = True, .Location = New Point(20, 16)}
-            Dim lblSub As New Label() With {.Text = "Choose what the rule applies to and whether it may connect.", .Tag = "muted", .AutoSize = True, .Location = New Point(22, 46)}
+            Dim lblSub As New Label() With {.Text = Tr("Choose what the rule applies to and whether it may connect."), .Tag = "muted", .AutoSize = True, .Location = New Point(22, 46)}
 
             ' ----- target type -----
             rbProgram.Text = "Program (.exe)"
             rbProgram.AutoSize = True
             rbProgram.Location = New Point(22, 84)
             rbProgram.Checked = True
-            rbService.Text = "Windows service"
+            rbService.Text = Tr("Windows service")
             rbService.AutoSize = True
             rbService.Location = New Point(170, 84)
-            rbStore.Text = "Microsoft Store app"
+            rbStore.Text = Tr("Microsoft Store app")
             rbStore.AutoSize = True
             rbStore.Location = New Point(332, 84)
             AddHandler rbProgram.CheckedChanged, Sub() UpdateTargetUi()
@@ -70,7 +70,7 @@ Namespace SimpleFirewall
             ' ----- target controls (all share the same row) -----
             txtProgram.Location = New Point(22, 118)
             txtProgram.Width = 410
-            btnBrowse.Text = "Browse..."
+            btnBrowse.Text = Tr("Browse...")
             btnBrowse.Location = New Point(440, 116)
             btnBrowse.Width = 98
             UiTheme.StyleButton(btnBrowse, ButtonKind.Neutral)
@@ -99,9 +99,9 @@ Namespace SimpleFirewall
             lblStoreStatus.Visible = False
 
             ' ----- direction / action / duration -----
-            Dim lblDir As New Label() With {.Text = "Direction", .AutoSize = True, .Location = New Point(22, 190), .Font = New Font("Segoe UI Semibold", 9.0F)}
+            Dim lblDir As New Label() With {.Text = Tr("Direction"), .AutoSize = True, .Location = New Point(22, 190), .Font = New Font("Segoe UI Semibold", 9.0F)}
             cboDirection.DropDownStyle = ComboBoxStyle.DropDownList
-            cboDirection.Items.AddRange({"Incoming and outgoing", "Incoming only", "Outgoing only"})
+            cboDirection.Items.AddRange({Tr("Incoming and outgoing"), Tr("Incoming only"), Tr("Outgoing only")})
             cboDirection.SelectedIndex = 0
             cboDirection.Location = New Point(22, 212)
             cboDirection.Width = 240
@@ -124,9 +124,9 @@ Namespace SimpleFirewall
             cboDuration.Location = New Point(22, 282)
             cboDuration.Width = 240
 
-            Dim btnOk As New Button() With {.Text = "Add rule", .Location = New Point(340, 352), .Width = 100}
+            Dim btnOk As New Button() With {.Text = Tr("Add rule"), .Location = New Point(340, 352), .Width = 100}
             UiTheme.StyleButton(btnOk, ButtonKind.Primary)
-            Dim btnCancel As New Button() With {.Text = "Cancel", .Location = New Point(448, 352), .Width = 92}
+            Dim btnCancel As New Button() With {.Text = Tr("Cancel"), .Location = New Point(448, 352), .Width = 92}
             UiTheme.StyleButton(btnCancel, ButtonKind.Neutral)
             AddHandler btnOk.Click, AddressOf OnOk
             AddHandler btnCancel.Click, Sub()
@@ -158,7 +158,7 @@ Namespace SimpleFirewall
             UpdateTargetUi()
             If Not rbStore.Checked OrElse _storeLoaded Then Return
             _storeLoaded = True
-            lblStoreStatus.Text = "Loading installed apps..."
+            lblStoreStatus.Text = Tr("Loading installed apps...")
             Task.Run(Sub()
                          Dim apps = AppIdentity.InstalledStoreApps()
                          Try
@@ -166,7 +166,7 @@ Namespace SimpleFirewall
                                              For Each a In apps
                                                  cboStore.Items.Add(a)
                                              Next
-                                             lblStoreStatus.Text = $"{apps.Count} apps found. Type to search."
+                                             lblStoreStatus.Text = Tr("{0} apps found. Type to search.", apps.Count)
                                          End Sub)
                          Catch
                          End Try
@@ -176,7 +176,7 @@ Namespace SimpleFirewall
         Private Sub OnBrowse(sender As Object, e As EventArgs)
             Using dlg As New OpenFileDialog()
                 dlg.Filter = "Applications (*.exe)|*.exe|All files (*.*)|*.*"
-                dlg.Title = "Select a program"
+                dlg.Title = Tr("Select a program")
                 If dlg.ShowDialog(Me) = DialogResult.OK Then txtProgram.Text = dlg.FileName
             End Using
         End Sub
@@ -185,7 +185,7 @@ Namespace SimpleFirewall
             If rbProgram.Checked Then
                 Dim p As String = txtProgram.Text.Trim().Trim(""""c)
                 If p = "" OrElse Not File.Exists(p) Then
-                    MessageBox.Show(Me, "Please choose an existing program file.", "Add rule", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    MessageBox.Show(Me, Tr("Please choose an existing program file."), "Add rule", MessageBoxButtons.OK, MessageBoxIcon.Information)
                     Return
                 End If
                 Kind = 0
@@ -194,7 +194,7 @@ Namespace SimpleFirewall
                 Dim svc = TryCast(cboService.SelectedItem, ServiceEntry)
                 Dim name As String = If(svc IsNot Nothing, svc.Name, cboService.Text.Trim())
                 If name = "" Then
-                    MessageBox.Show(Me, "Please choose a service.", "Add rule", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    MessageBox.Show(Me, Tr("Please choose a service."), "Add rule", MessageBoxButtons.OK, MessageBoxIcon.Information)
                     Return
                 End If
                 Kind = 1
@@ -202,7 +202,7 @@ Namespace SimpleFirewall
             Else
                 Dim app = TryCast(cboStore.SelectedItem, StoreApp)
                 If app Is Nothing Then
-                    MessageBox.Show(Me, "Please choose a Store app from the list.", "Add rule", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    MessageBox.Show(Me, Tr("Please choose a Store app from the list."), "Add rule", MessageBoxButtons.OK, MessageBoxIcon.Information)
                     Return
                 End If
                 Kind = 2

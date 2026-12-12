@@ -111,7 +111,7 @@ and uploaded in the last hour, 7 days or 30 days.
 
 ### The rest
 
-Start with Windows (minimised to the tray), light and dark theme, an installer, and automatic updates from this
+Start with Windows (minimised to the tray), English and Greek, light and dark theme, an installer, and automatic updates from this
 repository's releases (see [Updates](#updates)).
 
 ## How it works, and its limits

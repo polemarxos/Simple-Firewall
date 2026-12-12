@@ -24,6 +24,8 @@
     <Compile Include="..\..\SimpleFirewall\Hardening.vb" Link="App\Hardening.vb" />
     <Compile Include="..\..\SimpleFirewall\AppSettings.vb" Link="App\AppSettings.vb" />
     <Compile Include="..\..\SimpleFirewall\Log.vb" Link="App\Log.vb" />
+    <Compile Include="..\..\SimpleFirewall\Lang.vb" Link="App\Lang.vb" />
+    <Compile Include="..\..\SimpleFirewall\Lang.Greek.vb" Link="App\Lang.Greek.vb" />
     <Compile Include="..\..\SimpleFirewall\GuardService.vb" Link="App\GuardService.vb" />
     <Compile Include="..\..\SimpleFirewall\Authenticode.vb" Link="App\Authenticode.vb" />
     <Compile Include="..\..\SimpleFirewall\FileTrust.vb" Link="App\FileTrust.vb" />

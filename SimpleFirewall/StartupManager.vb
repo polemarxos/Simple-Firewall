@@ -45,11 +45,10 @@ Namespace SimpleFirewall
         Private Sub EnsureSafeLocation()
             If Not IsSafeLocation() Then
                 Throw New InvalidOperationException(
-                    "For security, startup and lockdown can only be set up when Simple Firewall is installed in a folder " &
-                    "that standard users cannot modify (for example C:\Program Files\SimpleFirewall)." & vbCrLf & vbCrLf &
-                    "These features start the program with administrator rights, so a user-writable folder would let anyone " &
-                    "replace it." & vbCrLf & vbCrLf & "Install it with the setup program (build-installer.bat), or copy the " &
-                    "published files to Program Files and run it from there." & vbCrLf & vbCrLf & "Current location: " & LaunchTarget())
+                    Tr("For security, startup and lockdown can only be set up when Simple Firewall is installed in a folder that standard users cannot modify (for example C:\Program Files\SimpleFirewall).") & vbCrLf & vbCrLf &
+                    Tr("These features start the program with administrator rights, so a user-writable folder would let anyone replace it.") & vbCrLf & vbCrLf &
+                    Tr("Install it with the setup program, or copy the published files to Program Files and run it from there.") & vbCrLf & vbCrLf &
+                    Tr("Current location: {0}", LaunchTarget()))
             End If
         End Sub
 

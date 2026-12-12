@@ -100,7 +100,7 @@ Namespace SimpleFirewall
 
             AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
-            Text = "Simple Firewall"
+            Text = Tr("Simple Firewall")
             Icon = UiTheme.AppIcon()
             Font = New Font("Segoe UI", 9.0F)
             Width = 1180
@@ -169,9 +169,8 @@ Namespace SimpleFirewall
                 AddHandler t.Tick, Sub()
                                        t.Stop()
                                        t.Dispose()
-                                       ShowProblem("The last update could not be installed because SimpleFirewall.exe was in use " &
-                                                   "(for example by an antivirus scan). You are still on version " &
-                                                   Updater.CurrentVersion().ToString(3) & ". Please try the update again.")
+                                       ShowProblem(Tr("The last update could not be installed because SimpleFirewall.exe was in use (for example by an antivirus scan). You are still on version {0}. Please try the update again.",
+                                                      Updater.CurrentVersion().ToString(3)))
                                    End Sub
                 t.Start()
             End If
@@ -196,17 +195,17 @@ Namespace SimpleFirewall
             ss.Items.AddRange({lblCount, New ToolStripStatusLabel() With {.Spring = True}, lblUpdate, lblModeStatus})
 
             ' ---------- Nav ----------
-            _nav.SetItems("Rules", "Connections", "Data usage")
+            _nav.SetItems(Tr("Rules"), Tr("Connections"), Tr("Data usage"))
             AddHandler _nav.SelectedChanged, Sub() ShowPage(_nav.SelectedIndex)
 
             ' ---------- Header ----------
             Dim pnlHeader As New Panel() With {.Dock = DockStyle.Top, .Height = 80, .Tag = "header"}
             Dim lblTitle As New Label() With {
-                .Text = "Simple Firewall", .ForeColor = Color.White, .Font = New Font("Segoe UI Semibold", 18.0F),
+                .Text = Tr("Simple Firewall"), .ForeColor = Color.White, .Font = New Font("Segoe UI Semibold", 18.0F),
                 .AutoSize = True, .Location = New Point(20, 10), .BackColor = Color.Transparent, .Tag = "keep"
             }
             Dim lblSub As New Label() With {
-                .Text = "Application firewall for Windows 11", .ForeColor = Color.FromArgb(156, 163, 175),
+                .Text = Tr("Application firewall for Windows 11"), .ForeColor = Color.FromArgb(156, 163, 175),
                 .AutoSize = True, .Location = New Point(23, 48), .BackColor = Color.Transparent, .Tag = "keep"
             }
             Dim pnlRight As New FlowLayoutPanel() With {
@@ -220,7 +219,7 @@ Namespace SimpleFirewall
             btnFwToggle.Height = 32
             btnFwToggle.Margin = New Padding(0)
             AddHandler btnFwToggle.Click, AddressOf OnToggleFirewall
-            btnSettings.Text = "Settings"
+            btnSettings.Text = Tr("Settings")
             btnSettings.Width = 100
             UiTheme.StyleButton(btnSettings, ButtonKind.Header)
             btnSettings.Height = 32
@@ -251,12 +250,12 @@ Namespace SimpleFirewall
             lv.BorderStyle = BorderStyle.FixedSingle
             lv.OwnerDraw = True
             lv.SmallImageList = New ImageList() With {.ImageSize = New Size(1, UiTheme.Px(Me, 38))}
-            lv.Columns.Add("Application", 280)
-            lv.Columns.Add("Path", 340)
-            lv.Columns.Add("Incoming", 100)
-            lv.Columns.Add("Outgoing", 100)
-            lv.Columns.Add("Status", 100)
-            lv.Columns.Add("Expires", 100)
+            lv.Columns.Add(Tr("Application"), 280)
+            lv.Columns.Add(Tr("Path"), 340)
+            lv.Columns.Add(Tr("Incoming"), 100)
+            lv.Columns.Add(Tr("Outgoing"), 100)
+            lv.Columns.Add(Tr("Status"), 100)
+            lv.Columns.Add(Tr("Expires"), 100)
             AddHandler lv.DrawColumnHeader, Sub(s, e) ListPainter.DrawHeader(e, _sortCol, _sortAsc)
             AddHandler lv.DrawItem, Sub(s, e)
                                     End Sub
@@ -274,42 +273,42 @@ Namespace SimpleFirewall
             ' ---------- Bottom action bar ----------
             Dim pnlActions As New Panel() With {.Dock = DockStyle.Bottom, .Height = 62}
             Dim flow As New FlowLayoutPanel() With {.Dock = DockStyle.Fill, .Padding = New Padding(20, 12, 0, 0), .WrapContents = False}
-            btnAllowSel.Text = "Allow selected"
+            btnAllowSel.Text = Tr("Allow selected")
             btnAllowSel.Width = 130
             UiTheme.StyleButton(btnAllowSel, ButtonKind.Success)
-            btnBlockSel.Text = "Block selected"
+            btnBlockSel.Text = Tr("Block selected")
             btnBlockSel.Width = 130
             UiTheme.StyleButton(btnBlockSel, ButtonKind.Danger)
-            btnToggleSel.Text = "Enable / Disable"
+            btnToggleSel.Text = Tr("Enable / Disable")
             btnToggleSel.Width = 130
             UiTheme.StyleButton(btnToggleSel, ButtonKind.Neutral)
-            btnDelete.Text = "Delete"
+            btnDelete.Text = Tr("Delete")
             btnDelete.Width = 90
             UiTheme.StyleButton(btnDelete, ButtonKind.DangerOutline)
             AddHandler btnAllowSel.Click, Sub() SetActionForSelected(True)
             AddHandler btnBlockSel.Click, Sub() SetActionForSelected(False)
             AddHandler btnToggleSel.Click, AddressOf OnToggleRule
             AddHandler btnDelete.Click, AddressOf OnDelete
-            btnCleanup.Text = "Remove missing apps"
+            btnCleanup.Text = Tr("Remove missing apps")
             btnCleanup.Width = 170
             UiTheme.StyleButton(btnCleanup, ButtonKind.Neutral)
             AddHandler btnCleanup.Click, AddressOf OnRemoveMissing
             flow.Controls.AddRange({btnAllowSel, btnBlockSel, btnToggleSel, btnDelete, btnCleanup})
 
             Dim flowRight As New FlowLayoutPanel() With {.Dock = DockStyle.Right, .AutoSize = True, .WrapContents = False, .Padding = New Padding(0, 12, 20, 0)}
-            btnImport.Text = "Import..."
+            btnImport.Text = Tr("Import...")
             btnImport.Width = 100
             UiTheme.StyleButton(btnImport, ButtonKind.Neutral)
-            btnExport.Text = "Export..."
+            btnExport.Text = Tr("Export...")
             btnExport.Width = 100
             UiTheme.StyleButton(btnExport, ButtonKind.Neutral)
             AddHandler btnImport.Click, AddressOf OnImport
             AddHandler btnExport.Click, AddressOf OnExport
-            btnRefresh.Text = "Refresh"
+            btnRefresh.Text = Tr("Refresh")
             btnRefresh.Width = 90
             UiTheme.StyleButton(btnRefresh, ButtonKind.Neutral)
             AddHandler btnRefresh.Click, Sub() RefreshFromWindows()
-            btnBackups.Text = "Backups..."
+            btnBackups.Text = Tr("Backups...")
             btnBackups.Width = 100
             UiTheme.StyleButton(btnBackups, ButtonKind.Neutral)
             AddHandler btnBackups.Click, AddressOf OnBackups
@@ -319,36 +318,36 @@ Namespace SimpleFirewall
 
             ' ---------- Filter bar ----------
             Dim pnlFilters As New Panel() With {.Dock = DockStyle.Top, .Height = 58}
-            txtSearch.PlaceholderText = "Search applications or paths..."
+            txtSearch.PlaceholderText = Tr("Search applications or paths...")
             txtSearch.Location = New Point(20, 17)
             txtSearch.Width = 270
             AddHandler txtSearch.TextChanged, Sub() ApplyFilter()
             cboDirFilter.DropDownStyle = ComboBoxStyle.DropDownList
-            cboDirFilter.Items.AddRange({"All directions", "Incoming", "Outgoing"})
+            cboDirFilter.Items.AddRange({Tr("All directions"), Tr("Incoming"), Tr("Outgoing")})
             cboDirFilter.SelectedIndex = 0
             cboDirFilter.Location = New Point(302, 17)
             cboDirFilter.Width = 140
             AddHandler cboDirFilter.SelectedIndexChanged, Sub() ApplyFilter()
             cboActFilter.DropDownStyle = ComboBoxStyle.DropDownList
-            cboActFilter.Items.AddRange({"All actions", "Allow", "Block"})
+            cboActFilter.Items.AddRange({Tr("All actions"), Tr("Allow"), Tr("Block")})
             cboActFilter.SelectedIndex = 0
             cboActFilter.Location = New Point(454, 17)
             cboActFilter.Width = 120
             AddHandler cboActFilter.SelectedIndexChanged, Sub() ApplyFilter()
-            chkAll.Text = "Include system rules"
+            chkAll.Text = Tr("Include system rules")
             chkAll.AutoSize = True
             chkAll.Location = New Point(590, 19)
             AddHandler chkAll.CheckedChanged, Sub() LoadRules()
 
             Dim pnlAddHost As New Panel() With {.Dock = DockStyle.Right, .Width = 190, .Padding = New Padding(0, 11, 20, 11)}
-            btnAddRule.Text = "+  Add rule"
+            btnAddRule.Text = Tr("+  Add rule")
             btnAddRule.Dock = DockStyle.Fill
             UiTheme.StyleButton(btnAddRule, ButtonKind.Primary)
             AddHandler btnAddRule.Click, AddressOf OnAddRule
             pnlAddHost.Controls.Add(btnAddRule)
             ' "Block risky tools..." sits left of "+ Add rule" (the control added last docks outermost)
             Dim pnlRiskyHost As New Panel() With {.Dock = DockStyle.Right, .Width = 170, .Padding = New Padding(0, 11, 10, 11)}
-            Dim btnRisky As New Button() With {.Text = "Block risky tools...", .Dock = DockStyle.Fill}
+            Dim btnRisky As New Button() With {.Text = Tr("Block risky tools..."), .Dock = DockStyle.Fill}
             UiTheme.StyleButton(btnRisky, ButtonKind.Neutral)
             AddHandler btnRisky.Click, AddressOf OnBlockRiskyTools
             pnlRiskyHost.Controls.Add(btnRisky)
@@ -361,11 +360,11 @@ Namespace SimpleFirewall
                                               e.Graphics.DrawLine(pen, 0, pnlMode.Height - 1, pnlMode.Width, pnlMode.Height - 1)
                                           End Using
                                       End Sub
-            Dim lblModeTitle As New Label() With {.Text = "Connection popups", .Font = New Font("Segoe UI Semibold", 10.0F), .AutoSize = True, .Location = New Point(20, 13)}
-            Dim lblModeSub As New Label() With {.Text = "Get asked before new apps connect", .AutoSize = True, .Location = New Point(21, 36), .Tag = "muted"}
+            Dim lblModeTitle As New Label() With {.Text = Tr("Connection popups"), .Font = New Font("Segoe UI Semibold", 10.0F), .AutoSize = True, .Location = New Point(20, 13)}
+            Dim lblModeSub As New Label() With {.Text = Tr("Get asked before new apps connect"), .AutoSize = True, .Location = New Point(21, 36), .Tag = "muted"}
             cboMode.DropDownStyle = ComboBoxStyle.DropDownList
-            cboMode.Items.AddRange({"Notify  -  allow by default, ask about each new app",
-                                    "Strict  -  block by default, ask about each new app"})
+            cboMode.Items.AddRange({Tr("Notify  -  allow by default, ask about each new app"),
+                                    Tr("Strict  -  block by default, ask about each new app")})
             cboMode.SelectedIndex = 0
             cboMode.Location = New Point(260, 20)
             cboMode.Width = 400
@@ -380,24 +379,24 @@ Namespace SimpleFirewall
 
         Private Function BuildContextMenu() As ContextMenuStrip
             Dim ctx As New ContextMenuStrip()
-            ctx.Items.Add("Allow", Nothing, Sub() SetActionForSelected(True))
-            ctx.Items.Add("Block", Nothing, Sub() SetActionForSelected(False))
-            ctx.Items.Add("Switch Allow / Block", Nothing, Sub() SwitchSelected())
+            ctx.Items.Add(Tr("Allow"), Nothing, Sub() SetActionForSelected(True))
+            ctx.Items.Add(Tr("Block"), Nothing, Sub() SetActionForSelected(False))
+            ctx.Items.Add(Tr("Switch Allow / Block"), Nothing, Sub() SwitchSelected())
             ctx.Items.Add(New ToolStripSeparator())
-            ctx.Items.Add("Incoming: allow", Nothing, Sub() SetDirection(True, True))
-            ctx.Items.Add("Incoming: block", Nothing, Sub() SetDirection(True, False))
-            ctx.Items.Add("Outgoing: allow", Nothing, Sub() SetDirection(False, True))
-            ctx.Items.Add("Outgoing: block", Nothing, Sub() SetDirection(False, False))
+            ctx.Items.Add(Tr("Incoming: allow"), Nothing, Sub() SetDirection(True, True))
+            ctx.Items.Add(Tr("Incoming: block"), Nothing, Sub() SetDirection(True, False))
+            ctx.Items.Add(Tr("Outgoing: allow"), Nothing, Sub() SetDirection(False, True))
+            ctx.Items.Add(Tr("Outgoing: block"), Nothing, Sub() SetDirection(False, False))
             ctx.Items.Add(New ToolStripSeparator())
-            ctx.Items.Add("Allow for 1 hour", Nothing, Sub() SetActionTemporary(True))
-            ctx.Items.Add("Block for 1 hour", Nothing, Sub() SetActionTemporary(False))
-            ctx.Items.Add("Make permanent", Nothing, Sub() MakePermanent())
+            ctx.Items.Add(Tr("Allow for 1 hour"), Nothing, Sub() SetActionTemporary(True))
+            ctx.Items.Add(Tr("Block for 1 hour"), Nothing, Sub() SetActionTemporary(False))
+            ctx.Items.Add(Tr("Make permanent"), Nothing, Sub() MakePermanent())
             ctx.Items.Add(New ToolStripSeparator())
-            ctx.Items.Add("Enable / Disable", Nothing, Sub() OnToggleRule(Nothing, EventArgs.Empty))
-            ctx.Items.Add("Open file location", Nothing, Sub() OpenFileLocation())
-            ctx.Items.Add("Copy path", Nothing, Sub() CopyPath())
+            ctx.Items.Add(Tr("Enable / Disable"), Nothing, Sub() OnToggleRule(Nothing, EventArgs.Empty))
+            ctx.Items.Add(Tr("Open file location"), Nothing, Sub() OpenFileLocation())
+            ctx.Items.Add(Tr("Copy path"), Nothing, Sub() CopyPath())
             ctx.Items.Add(New ToolStripSeparator())
-            ctx.Items.Add("Delete", Nothing, Sub() OnDelete(Nothing, EventArgs.Empty))
+            ctx.Items.Add(Tr("Delete"), Nothing, Sub() OnDelete(Nothing, EventArgs.Empty))
             AddHandler ctx.Opening, Sub(s, e)
                                         e.Cancel = (lv.SelectedItems.Count = 0)
                                     End Sub
@@ -410,19 +409,19 @@ Namespace SimpleFirewall
 
         Private Sub BuildTray()
             Dim menu As New ContextMenuStrip()
-            menu.Items.Add("Open Simple Firewall", Nothing, Sub() ShowMainWindow())
-            _trayFirewallItem = New ToolStripMenuItem("Turn firewall off", Nothing, Sub() OnToggleFirewall(Nothing, EventArgs.Empty))
+            menu.Items.Add(Tr("Open Simple Firewall"), Nothing, Sub() ShowMainWindow())
+            _trayFirewallItem = New ToolStripMenuItem(Tr("Turn firewall off"), Nothing, Sub() OnToggleFirewall(Nothing, EventArgs.Empty))
             menu.Items.Add(_trayFirewallItem)
-            _trayPanicItem = New ToolStripMenuItem("Block all internet now", Nothing, Sub() TogglePanic())
+            _trayPanicItem = New ToolStripMenuItem(Tr("Block all internet now"), Nothing, Sub() TogglePanic())
             menu.Items.Add(_trayPanicItem)
             menu.Items.Add(New ToolStripSeparator())
-            menu.Items.Add("Check for updates", Nothing, Sub() CheckForUpdates(True))
+            menu.Items.Add(Tr("Check for updates"), Nothing, Sub() CheckForUpdates(True))
             menu.Items.Add("Exit", Nothing, Sub()
                                                 _exiting = True
                                                 Close()
                                             End Sub)
             _tray.Icon = UiTheme.TrayIcon()
-            _tray.Text = "Simple Firewall"
+            _tray.Text = Tr("Simple Firewall")
             _tray.ContextMenuStrip = menu
             _tray.Visible = True
             AddHandler _tray.DoubleClick, Sub() ShowMainWindow()
@@ -452,9 +451,9 @@ Namespace SimpleFirewall
 
         Private Sub ShowProblem(message As String)
             If Visible Then
-                MessageBox.Show(Me, message, "Simple Firewall", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                MessageBox.Show(Me, message, Tr("Simple Firewall"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Else
-                NativeTray.ShowBalloon(_tray, "Simple Firewall", message, True)
+                NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), message, True)
             End If
         End Sub
 
@@ -499,13 +498,13 @@ Namespace SimpleFirewall
                 ' keep running in the tray so popups continue to work
                 e.Cancel = True
                 Hide()
-                NativeTray.ShowBalloon(_tray, "Simple Firewall", "Still running in the tray. Right-click the icon to exit.")
+                NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), Tr("Still running in the tray. Right-click the icon to exit."))
                 Return
             End If
 
             If _exiting AndAlso Not _updating AndAlso e.CloseReason = CloseReason.UserClosing AndAlso _settings.BlockUntilStart Then
-                If MessageBox.Show(Me, "Lockdown is enabled: if you exit, ALL network traffic will be blocked until Simple Firewall is started again." &
-                                   vbCrLf & vbCrLf & "Exit anyway?", "Exit Simple Firewall",
+                If MessageBox.Show(Me, Tr("Lockdown is enabled: if you exit, ALL network traffic will be blocked until Simple Firewall is started again.") &
+                                   vbCrLf & vbCrLf & Tr("Exit anyway?"), Tr("Exit Simple Firewall"),
                                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
                     _exiting = False
                     e.Cancel = True
@@ -598,7 +597,7 @@ Namespace SimpleFirewall
                     DrawState(g, r, entry, False)
                 Case 4
                     Dim dot As Color = If(state = "Enabled", UiTheme.Green, If(state = "Mixed", UiTheme.Warn, Color.FromArgb(156, 163, 175)))
-                    ListPainter.DrawDotText(Me, g, r, state, dot, fore)
+                    ListPainter.DrawDotText(Me, g, r, Tr(state), dot, fore)
                 Case 5
                     Dim t As String = entry.ExpiresText()
                     ListPainter.DrawCellText(g, t, r, If(t = "-", UiTheme.TextMuted, fore))
@@ -613,11 +612,11 @@ Namespace SimpleFirewall
             ElseIf entry.AllDisabled(inbound) Then
                 ListPainter.DrawBadge(Me, g, r, st, UiTheme.HeaderBg, UiTheme.TextMuted)
             ElseIf st = "Allow" Then
-                ListPainter.DrawBadge(Me, g, r, "Allow", UiTheme.AllowBadgeBack, UiTheme.AllowBadgeFore)
+                ListPainter.DrawBadge(Me, g, r, Tr("Allow"), UiTheme.AllowBadgeBack, UiTheme.AllowBadgeFore)
             ElseIf st = "Block" Then
-                ListPainter.DrawBadge(Me, g, r, "Block", UiTheme.BlockBadgeBack, UiTheme.BlockBadgeFore)
+                ListPainter.DrawBadge(Me, g, r, Tr("Block"), UiTheme.BlockBadgeBack, UiTheme.BlockBadgeFore)
             Else
-                ListPainter.DrawBadge(Me, g, r, "Mixed", UiTheme.MixedBadgeBack, UiTheme.MixedBadgeFore)
+                ListPainter.DrawBadge(Me, g, r, Tr("Mixed"), UiTheme.MixedBadgeBack, UiTheme.MixedBadgeFore)
             End If
         End Sub
 
@@ -669,16 +668,16 @@ Namespace SimpleFirewall
                     GuardConfig.SetPanic(False)
                     _fw.SetLockdown(False)
                     Log.Write("Panic: internet restored")
-                    NativeTray.ShowBalloon(_tray, "Simple Firewall", "Internet restored.")
+                    NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), Tr("Internet restored."))
                 Else
                     GuardConfig.SetPanic(True)
                     _fw.SetLockdown(True)
                     Log.Write("Panic: all internet blocked")
-                    NativeTray.ShowBalloon(_tray, "Simple Firewall", "All internet is blocked. Use Restore internet in the tray menu to undo.", True)
+                    NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), Tr("All internet is blocked. Use Restore internet in the tray menu to undo."), True)
                 End If
             Catch ex As Exception
                 Log.Write("Panic button failed", ex)
-                MessageBox.Show(If(Visible, Me, Nothing), ex.Message, "Simple Firewall", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(If(Visible, Me, Nothing), ex.Message, Tr("Simple Firewall"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
             UpdateStatus()
         End Sub
@@ -726,8 +725,8 @@ Namespace SimpleFirewall
                                        End Try
                                    End If
                                    Log.Write("SECURITY ALERT: the guard service was stopped or ended by another program; it was started again")
-                                   ShowProblem($"The Simple Firewall background service was stopped by another program at {gone:HH:mm}. It was started again." &
-                                               vbCrLf & vbCrLf & "If you didn't do this yourself, something on this PC tried to switch off your protection.")
+                                   ShowProblem(Tr("The Simple Firewall background service was stopped by another program at {0:HH:mm}. It was started again.", gone) &
+                                               vbCrLf & vbCrLf & Tr("If you didn't do this yourself, something on this PC tried to switch off your protection."))
                                    WatchGuardService()
                                End Sub
             t.Start()
@@ -785,15 +784,15 @@ Namespace SimpleFirewall
             If times.Length = 0 Then Return
             Dim last As DateTime
             Dim whenText As String = If(DateTime.TryParse(times.Last(), Nothing, Globalization.DateTimeStyles.RoundtripKind, last),
-                                        last.ToString("HH:mm") & " on " & last.ToString("d MMM"), "a moment ago")
-            Dim more As String = If(times.Length > 1, $" (this happened {times.Length} times)", "")
+                                        Tr("{0:HH:mm} on {0:d MMM}", last), Tr("a moment ago"))
+            Dim more As String = If(times.Length > 1, Tr(" (this happened {0} times)", times.Length), "")
             Log.Write($"SECURITY ALERT: Simple Firewall was closed without Exit and restarted by the guard{more}")
             Dim t As New System.Windows.Forms.Timer() With {.Interval = 3000}
             AddHandler t.Tick, Sub()
                                    t.Stop()
                                    t.Dispose()
-                                   ShowProblem($"Simple Firewall was closed by another program (or crashed) at {whenText} and was started again{more}." &
-                                               vbCrLf & vbCrLf & "If you didn't close it yourself, something on this PC tried to stop your firewall.")
+                                   ShowProblem(Tr("Simple Firewall was closed by another program (or crashed) at {0} and was started again{1}.", whenText, more) &
+                                               vbCrLf & vbCrLf & Tr("If you didn't close it yourself, something on this PC tried to stop your firewall."))
                                End Sub
             t.Start()
         End Sub
@@ -831,9 +830,8 @@ Namespace SimpleFirewall
                 Log.Write("Could not remove Simple Firewall's own rule", ex)
             End Try
             Log.Write("SECURITY ALERT: this SimpleFirewall.exe does not match the official release " & Updater.CurrentVersion().ToString(3))
-            ShowProblem("This copy of SimpleFirewall.exe is not the official version " & Updater.CurrentVersion().ToString(3) &
-                        " published on GitHub (its SHA-256 is different). It may have been modified." & vbCrLf & vbCrLf &
-                        "Simple Firewall no longer allows itself to go online. Please download it again from " & Updater.ReleasesPage)
+            ShowProblem(Tr("This copy of SimpleFirewall.exe is not the official version {0} published on GitHub (its SHA-256 is different). It may have been modified.", Updater.CurrentVersion().ToString(3)) &
+                        vbCrLf & vbCrLf & Tr("Simple Firewall no longer allows itself to go online. Please download it again from {0}", Updater.ReleasesPage))
         End Sub
 
         Private _selfMisuseReported As Boolean
@@ -860,9 +858,9 @@ Namespace SimpleFirewall
                 Log.Write("Could not remove Simple Firewall's own rule", ex)
             End Try
             Log.Write($"SECURITY ALERT: process {pid} connected from Simple Firewall's own path {_selfPath}")
-            ShowProblem($"Another program (process {pid}) ran from Simple Firewall's own file location and went online:" & vbCrLf &
+            ShowProblem(Tr("Another program (process {0}) ran from Simple Firewall's own file location and went online:", pid) & vbCrLf &
                         _selfPath & vbCrLf & vbCrLf &
-                        "Simple Firewall stopped allowing that file. Check the folder, scan your PC, and reinstall Simple Firewall from GitHub.")
+                        Tr("Simple Firewall stopped allowing that file. Check the folder, scan your PC, and reinstall Simple Firewall from GitHub."))
         End Sub
 
         ' ---------- undo changes other programs make to our rules ----------
@@ -913,12 +911,12 @@ Namespace SimpleFirewall
             Catch ex As Exception
                 Log.Write("Could not block the changed program " & c.Path, ex)
             End Try
-            _flash = $"{name} changed ({c.Reason}) - blocked until you allow it"
+            _flash = Tr("{0} changed ({1}) - blocked until you allow it", name, c.Reason)
             RefreshAll()
 
             Dim info As New ConnectionInfo With {.Path = c.Path, .Inbound = False, .Protocol = "",
                                                  .RemoteAddress = "", .RemotePort = "",
-                                                 .Note = $"Blocked: this file {c.Reason}. Allow the new file?"}
+                                                 .Note = Tr("Blocked: this file {0}. Allow the new file?", c.Reason)}
             If _pending.Contains(info.Key) Then Return
             _pending.Add(info.Key)
             UpdateTrayIcon()
@@ -930,11 +928,11 @@ Namespace SimpleFirewall
                 Dim isOn As Boolean = _fw.IsFirewallEnabled()
                 _firewallOn = isOn
                 _panic = GuardConfig.PanicOn()
-                pillStatus.Text = If(_panic, "Internet BLOCKED", If(isOn, "Firewall ON", "Firewall OFF"))
+                pillStatus.Text = If(_panic, Tr("Internet BLOCKED"), If(isOn, Tr("Firewall ON"), Tr("Firewall OFF")))
                 pillStatus.PillColor = If(isOn AndAlso Not _panic, UiTheme.Green, UiTheme.Red)
-                If _trayPanicItem IsNot Nothing Then _trayPanicItem.Text = If(_panic, "Restore internet", "Block all internet now")
-                btnFwToggle.Text = If(isOn, "Turn off", "Turn on")
-                If _trayFirewallItem IsNot Nothing Then _trayFirewallItem.Text = If(isOn, "Turn firewall off", "Turn firewall on")
+                If _trayPanicItem IsNot Nothing Then _trayPanicItem.Text = If(_panic, Tr("Restore internet"), Tr("Block all internet now"))
+                btnFwToggle.Text = If(isOn, Tr("Turn off"), Tr("Turn on"))
+                If _trayFirewallItem IsNot Nothing Then _trayFirewallItem.Text = If(isOn, Tr("Turn firewall off"), Tr("Turn firewall on"))
             Catch
                 pillStatus.Text = "Unknown"
                 pillStatus.PillColor = Color.Gray
@@ -954,8 +952,8 @@ Namespace SimpleFirewall
         End Sub
 
         Private Sub UpdateModeStatus()
-            Dim mode As String = If(cboMode.SelectedIndex = 1, "strict mode", "notify mode")
-            lblModeStatus.Text = $"Popups: {mode}   |   Lockdown: {If(_settings.BlockUntilStart, "on", "off")}"
+            Dim mode As String = If(cboMode.SelectedIndex = 1, Tr("strict mode"), Tr("notify mode"))
+            lblModeStatus.Text = Tr("Popups: {0}   |   Lockdown: {1}", mode, If(_settings.BlockUntilStart, "on", "off"))
         End Sub
 
         Private Sub LoadRules()
@@ -963,7 +961,7 @@ Namespace SimpleFirewall
                 Cursor = Cursors.WaitCursor
                 _rules = _fw.GetRules(chkAll.Checked)
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Error loading rules", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Error loading rules"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                 _rules = New List(Of RuleInfo)
             Finally
                 Cursor = Cursors.Default
@@ -1008,6 +1006,17 @@ Namespace SimpleFirewall
             If keep Is Nothing Then keep = SelectedKeys()
             _flat = AppEntry.Flatten(_entries)
 
+            ' keep the scroll position: remember which row is at the top (by key, rows can move) and show it there again
+            Dim topKey As String = Nothing
+            Dim topIndex As Integer = -1
+            Try
+                If lv.TopItem IsNot Nothing Then
+                    topIndex = lv.TopItem.Index
+                    topKey = TryCast(lv.TopItem.Tag, AppEntry)?.Key
+                End If
+            Catch
+            End Try
+
             lv.BeginUpdate()
             Try
                 lv.Items.Clear()
@@ -1024,6 +1033,15 @@ Namespace SimpleFirewall
             Finally
                 lv.EndUpdate()
             End Try
+            If lv.Items.Count > 0 AndAlso topIndex > 0 Then
+                Dim target As Integer = -1
+                If topKey IsNot Nothing Then target = _flat.FindIndex(Function(x) x.Key = topKey)
+                If target < 0 Then target = Math.Min(topIndex, lv.Items.Count - 1)
+                Try
+                    lv.TopItem = lv.Items(target)
+                Catch
+                End Try
+            End If
             FitPathColumn()
             UpdateCountLabel()
         End Sub
@@ -1032,7 +1050,7 @@ Namespace SimpleFirewall
             Dim leaves As List(Of AppEntry) = _entries.SelectMany(Function(en) en.Leaves()).ToList()
             Dim shown As List(Of RuleInfo) = leaves.SelectMany(Function(l) l.AllRules()).ToList()
             Dim allowCount As Integer = shown.Where(Function(r) r.Action = "Allow").Count()
-            Dim msg As String = $"{leaves.Count} applications   |   {shown.Count} of {_rules.Count} rules   |   {allowCount} allow   |   {shown.Count - allowCount} block   |   Double-click an Incoming / Outgoing cell to switch it"
+            Dim msg As String = Tr("{0} applications   |   {1} of {2} rules   |   {3} allow   |   {4} block   |   Double-click an Incoming / Outgoing cell to switch it", leaves.Count, shown.Count, _rules.Count, allowCount, shown.Count - allowCount)
             If _flash <> "" Then msg = _flash & "   |   " & msg
             _flash = ""
             lblCount.Text = msg
@@ -1101,7 +1119,7 @@ Namespace SimpleFirewall
         Private Sub SwitchDirection(entry As AppEntry, inbound As Boolean)
             Dim rs As List(Of RuleInfo) = entry.DirRules(inbound)
             If rs.Count = 0 Then
-                lblCount.Text = $"{entry.Name} has no {If(inbound, "incoming", "outgoing")} rule yet - right-click it to add one."
+                lblCount.Text = Tr(If(inbound, "{0} has no incoming rule yet - right-click it to add one.", "{0} has no outgoing rule yet - right-click it to add one."), entry.Name)
                 Return
             End If
             Dim allow As Boolean = (entry.State(inbound) <> "Allow")
@@ -1109,10 +1127,10 @@ Namespace SimpleFirewall
                 For Each r In rs
                     _fw.ChangeAction(r, allow)
                 Next
-                _flash = $"{entry.Name}: {If(inbound, "incoming", "outgoing")} set to {If(allow, "Allow", "Block")}"
+                _flash = Tr("{0}: {1} set to {2}", entry.Name, Tr(If(inbound, "incoming", "outgoing")), Tr(If(allow, "Allow", "Block")))
             Catch ex As Exception
                 Log.Write("Could not switch a rule", ex)
-                MessageBox.Show(Me, ex.Message, "Could not change rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Could not change rule"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
             LoadRules()
         End Sub
@@ -1146,7 +1164,7 @@ Namespace SimpleFirewall
                     Log.Write("Could not set the " & If(inbound, "incoming", "outgoing") & " rule of " & en.Name, ex)
                 End Try
             Next
-            _flash = $"{done} application(s): {If(inbound, "incoming", "outgoing")} set to {If(allow, "Allow", "Block")}" & If(failed > 0, $" ({failed} failed)", "")
+            _flash = Tr("{0} application(s): {1} set to {2}", done, Tr(If(inbound, "incoming", "outgoing")), Tr(If(allow, "Allow", "Block"))) & If(failed > 0, Tr(" ({0} failed)", failed), "")
             LoadRules()
             RefreshKnown()
         End Sub
@@ -1162,9 +1180,9 @@ Namespace SimpleFirewall
                 For Each r In sel
                     _fw.ChangeAction(r, allow)
                 Next
-                _flash = $"{sel.Count} rule(s) set to {If(allow, "Allow", "Block")}"
+                _flash = Tr("{0} rule(s) set to {1}", sel.Count, Tr(If(allow, "Allow", "Block")))
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Could not change rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Could not change rule"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
             LoadRules()
         End Sub
@@ -1176,9 +1194,9 @@ Namespace SimpleFirewall
                 For Each r In sel
                     _fw.ChangeAction(r, r.Action <> "Allow")
                 Next
-                _flash = $"Switched {sel.Count} rule(s)"
+                _flash = Tr("Switched {0} rule(s)", sel.Count)
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Could not change rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Could not change rule"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
             LoadRules()
         End Sub
@@ -1187,8 +1205,8 @@ Namespace SimpleFirewall
             Dim sel = SelectedRules()
             If sel.Count = 0 Then Return
             If sel.Any(Function(r) Not r.IsOurs) Then
-                MessageBox.Show(Me, "Only rules created by Simple Firewall can be temporary. Untick 'Include system rules' or select other rules.",
-                                "Simple Firewall", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                MessageBox.Show(Me, Tr("Only rules created by Simple Firewall can be temporary. Untick 'Include system rules' or select other rules."),
+                                Tr("Simple Firewall"), MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
             End If
             Try
@@ -1196,9 +1214,9 @@ Namespace SimpleFirewall
                     _fw.SetExpiry(r, DateTime.Now.AddHours(1), False)   ' first: the rule still has its old name here
                     _fw.ChangeAction(r, allow)
                 Next
-                _flash = $"{sel.Count} rule(s) set to {If(allow, "Allow", "Block")} for 1 hour"
+                _flash = Tr("{0} rule(s) set to {1} for 1 hour", sel.Count, Tr(If(allow, "Allow", "Block")))
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Could not change rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Could not change rule"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
             LoadRules()
         End Sub
@@ -1210,9 +1228,9 @@ Namespace SimpleFirewall
                 For Each r In sel
                     _fw.SetExpiry(r, Nothing, False)
                 Next
-                _flash = $"{sel.Count} rule(s) are now permanent"
+                _flash = Tr("{0} rule(s) are now permanent", sel.Count)
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
             LoadRules()
         End Sub
@@ -1226,7 +1244,7 @@ Namespace SimpleFirewall
                     If r.Enabled <> enable Then _fw.SetRuleEnabled(r, enable)
                 Next
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
             LoadRules()
         End Sub
@@ -1237,9 +1255,9 @@ Namespace SimpleFirewall
 
             Dim text As String = $"Delete {sel.Count} rule(s)?"
             If sel.Any(Function(r) Not r.IsOurs) Then
-                text &= vbCrLf & vbCrLf & "Some of the selected rules were NOT created by Simple Firewall (system rules)."
+                text &= vbCrLf & vbCrLf & Tr("Some of the selected rules were NOT created by Simple Firewall (system rules).")
             End If
-            If MessageBox.Show(Me, text, "Confirm delete", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+            If MessageBox.Show(Me, text, Tr("Confirm delete"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
 
             If sel.Any(Function(r) r.IsOurs) Then RuleBackups.TryCreate(_fw, "delete")
             Try
@@ -1248,10 +1266,10 @@ Namespace SimpleFirewall
                 Next
                 _ignored.Clear()
                 _monitor.ResetSeen() ' apps without rules will prompt again
-                _flash = $"Deleted {sel.Count} rule(s)"
+                _flash = Tr("Deleted {0} rule(s)", sel.Count)
                 RefreshAll()
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
         End Sub
 
@@ -1293,10 +1311,10 @@ Namespace SimpleFirewall
                             Case Else : _fw.AddPackageRule(dlg.PackageFamily, inbound, dlg.AllowIt, expires, session)
                         End Select
                     Next
-                    _flash = "Rule added"
+                    _flash = Tr("Rule added")
                     RefreshAll()
                 Catch ex As Exception
-                    MessageBox.Show(Me, ex.Message, "Could not add rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    MessageBox.Show(Me, ex.Message, Tr("Could not add rule"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                 End Try
             End Using
         End Sub
@@ -1306,13 +1324,13 @@ Namespace SimpleFirewall
                 Dim turnOn As Boolean = Not _fw.IsFirewallEnabled()
                 ' from the tray the window may be hidden: then the question gets no owner window (else it could hide behind)
                 Dim owner As IWin32Window = If(Visible, Me, Nothing)
-                If Not turnOn AndAlso MessageBox.Show(owner, "Turning the firewall off leaves your PC unprotected. Continue?",
-                        "Turn the firewall off", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+                If Not turnOn AndAlso MessageBox.Show(owner, Tr("Turning the firewall off leaves your PC unprotected. Continue?"),
+                        Tr("Turn the firewall off"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
                 _fw.SetFirewallEnabled(turnOn)
                 UpdateStatus()
-                If Not Visible Then NativeTray.ShowBalloon(_tray, "Simple Firewall", If(turnOn, "The firewall is on.", "The firewall is OFF."), Not turnOn)
+                If Not Visible Then NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), If(turnOn, Tr("The firewall is on."), Tr("The firewall is OFF.")), Not turnOn)
             Catch ex As Exception
-                MessageBox.Show(If(Visible, Me, Nothing), ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(If(Visible, Me, Nothing), ex.Message, Tr("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
         End Sub
 
@@ -1339,7 +1357,7 @@ Namespace SimpleFirewall
                     Log.Write("Could not block " & p, ex)
                 End Try
             Next
-            _flash = $"Blocked internet access for {done} Windows tool(s)"
+            _flash = Tr("Blocked internet access for {0} Windows tool(s)", done)
             RefreshAll()
         End Sub
 
@@ -1356,14 +1374,14 @@ Namespace SimpleFirewall
                 Dim res As ImportResult = RuleBackups.Restore(_fw, file)
                 Cursor = Cursors.Default
                 Dim msg As String = $"Restored {res.Added} rule(s)."
-                If res.SkippedMissing > 0 Then msg &= vbCrLf & $"{res.SkippedMissing} skipped because the program is no longer on this PC."
-                If res.Failed > 0 Then msg &= vbCrLf & $"{res.Failed} could not be created."
-                msg &= vbCrLf & vbCrLf & "Your previous rules were backed up first (Backups -> ""Before restoring a backup"")."
-                MessageBox.Show(Me, msg, "Restore rules", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                If res.SkippedMissing > 0 Then msg &= vbCrLf & Tr("{0} skipped because the program is no longer on this PC.", res.SkippedMissing)
+                If res.Failed > 0 Then msg &= vbCrLf & Tr("{0} could not be created.", res.Failed)
+                msg &= vbCrLf & vbCrLf & Tr("Your previous rules were backed up first (Backups -> ""Before restoring a backup"").")
+                MessageBox.Show(Me, msg, Tr("Restore rules"), MessageBoxButtons.OK, MessageBoxIcon.Information)
             Catch ex As Exception
                 Cursor = Cursors.Default
                 Log.Write("Restoring a backup failed", ex)
-                MessageBox.Show(Me, ex.Message, "Restore failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Restore failed"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
             _ignored.Clear()
             _monitor.ResetSeen()
@@ -1379,9 +1397,9 @@ Namespace SimpleFirewall
                 If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
                 Try
                     Dim n As Integer = _fw.ExportRules(dlg.FileName, _fw.GetRules(False))
-                    MessageBox.Show(Me, $"Exported {n} permanent rule(s).", "Export rules", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    MessageBox.Show(Me, Tr("Exported {0} permanent rule(s).", n), Tr("Export rules"), MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Catch ex As Exception
-                    MessageBox.Show(Me, ex.Message, "Export failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    MessageBox.Show(Me, ex.Message, Tr("Export failed"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                 End Try
             End Using
         End Sub
@@ -1395,13 +1413,13 @@ Namespace SimpleFirewall
                     RuleBackups.TryCreate(_fw, "import")
                     Dim res As ImportResult = _fw.ImportRules(dlg.FileName)
                     Dim msg As String = $"Imported {res.Added} rule(s)."
-                    If res.SkippedMissing > 0 Then msg &= vbCrLf & $"{res.SkippedMissing} skipped because the program was not found on this PC."
-                    If res.Failed > 0 Then msg &= vbCrLf & $"{res.Failed} could not be created."
-                    MessageBox.Show(Me, msg, "Import rules", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    If res.SkippedMissing > 0 Then msg &= vbCrLf & Tr("{0} skipped because the program was not found on this PC.", res.SkippedMissing)
+                    If res.Failed > 0 Then msg &= vbCrLf & Tr("{0} could not be created.", res.Failed)
+                    MessageBox.Show(Me, msg, Tr("Import rules"), MessageBoxButtons.OK, MessageBoxIcon.Information)
                     _monitor.ResetSeen()
                     RefreshAll()
                 Catch ex As Exception
-                    MessageBox.Show(Me, ex.Message, "Import failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    MessageBox.Show(Me, ex.Message, Tr("Import failed"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                 End Try
             End Using
         End Sub
@@ -1423,7 +1441,7 @@ Namespace SimpleFirewall
                     _ignored.Clear()
                     _monitor.ResetSeen()
                     RefreshKnown()
-                    _flash = $"{n} temporary rule(s) expired"
+                    _flash = Tr("{0} temporary rule(s) expired", n)
                     LoadRules()
                 ElseIf Visible Then
                     lv.Invalidate()   ' refresh the "time left" column
@@ -1462,6 +1480,15 @@ Namespace SimpleFirewall
 
                     _settings.BlockUntilStart = dlg.BlockUntilStart
                     _settings.Theme = dlg.ThemeIndex
+                    If dlg.Language <> If(_settings.Language, "") Then
+                        _settings.Language = dlg.Language
+                        Dim was As String = Lang.Current
+                        Lang.Init(dlg.Language)
+                        Dim changed As Boolean = (Lang.Current <> was)
+                        Lang.Current = was                     ' the open windows keep their language until the restart
+                        If changed Then MessageBox.Show(Me, Tr("The new language is used the next time Simple Firewall starts."),
+                                                        Tr("Language"), MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    End If
                     _settings.TrackUsage = dlg.TrackUsage
                     _settings.MonitorConnections = dlg.MonitorConnections
                     _settings.PromptTimeoutSeconds = dlg.TimeoutSeconds
@@ -1480,13 +1507,13 @@ Namespace SimpleFirewall
                     UpdateUsagePage()
                     UpdateMonitorState()
                     UpdateModeStatus()
-                    _flash = "Settings saved"
+                    _flash = Tr("Settings saved")
                     ApplyFilter()
                     If _settings.AutoCheckUpdates Then _updateTimer.Start() Else _updateTimer.Stop()
                     If _settings.AlertOnFirewallChanges OrElse _settings.SelfHealRules Then StartFirewallWatcher() Else _fwWatcher.Stop()
                     If dlg.CheckNowRequested Then CheckForUpdates(True)
                 Catch ex As Exception
-                    MessageBox.Show(Me, ex.Message, "Could not save settings", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    MessageBox.Show(Me, ex.Message, Tr("Could not save settings"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                 End Try
             End Using
         End Sub
@@ -1494,9 +1521,9 @@ Namespace SimpleFirewall
         Private Sub UpdateUsagePage()
             Dim status As String = ""
             If Not _settings.TrackUsage Then
-                status = "Data usage tracking is off. Turn it on in Settings to record new traffic."
+                status = Tr("Data usage tracking is off. Turn it on in Settings to record new traffic.")
             ElseIf Not _usage.IsRunning Then
-                status = "Data usage tracking could not start: " & _usage.LastError
+                status = Tr("Data usage tracking could not start: ") & _usage.LastError
             End If
             _usagePage.SetTracker(_usage, status)
         End Sub
@@ -1511,7 +1538,7 @@ Namespace SimpleFirewall
                 If Not _monitor.IsRunning Then _monitor.Start()
             Catch ex As Exception
                 Log.Write("Could not start connection monitoring", ex)
-                ShowProblem("Could not start connection monitoring: " & ex.Message)
+                ShowProblem(Tr("Could not start connection monitoring: ") & ex.Message)
             End Try
             _connections.SetRecording(_settings.MonitorConnections)
         End Sub
@@ -1545,15 +1572,14 @@ Namespace SimpleFirewall
                     RestoreOutbound()                    ' leaving strict mode: back to the original outbound default
                     RefreshKnown()
                     _monitor.ResetSeen()
-                    _tray.Text = "Simple Firewall - notify mode"
+                    _tray.Text = Tr("Simple Firewall - notify mode")
                 Else
                     If Not _restoringMode AndAlso MessageBox.Show(Me,
-                        "Strict mode blocks ALL outgoing connections that don't have an allow rule." & vbCrLf & vbCrLf &
-                        "Your internet may stop working until you allow the apps you use - including " &
-                        "svchost.exe (needed for DNS and Windows services) and your browser. " &
-                        "The first connection attempt of each app will fail; it works after you click Allow." & vbCrLf & vbCrLf &
-                        "Tip: run Notify mode for a while first, so your everyday apps already have rules." & vbCrLf & vbCrLf &
-                        "Continue?", "Enable strict mode", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
+                        Tr("Strict mode blocks ALL outgoing connections that don't have an allow rule.") & vbCrLf & vbCrLf &
+                        Tr("Your internet may stop working until you allow the apps you use - including svchost.exe (needed for DNS and Windows services) and your browser.") & " " &
+                        Tr("The first connection attempt of each app will fail; it works after you click Allow.") & vbCrLf & vbCrLf &
+                        Tr("Tip: run Notify mode for a while first, so your everyday apps already have rules.") & vbCrLf & vbCrLf &
+                        Tr("Continue?"), Tr("Enable strict mode"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
                         SetModeSilently(_lastMode)
                         Return
                     End If
@@ -1566,7 +1592,7 @@ Namespace SimpleFirewall
                         _strictActive = True
                     End If
                     _monitor.ResetSeen()
-                    _tray.Text = "Simple Firewall - strict mode"
+                    _tray.Text = Tr("Simple Firewall - strict mode")
                 End If
                 _lastMode = newMode
                 _settings.PopupMode = newMode + 1
@@ -1574,7 +1600,7 @@ Namespace SimpleFirewall
                 UpdateMonitorState()
             Catch ex As Exception
                 Log.Write("Could not change the popup mode", ex)
-                MessageBox.Show(Me, ex.Message, "Could not change mode", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Could not change mode"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                 SetModeSilently(0)
                 _lastMode = 0
                 UpdateMonitorState()
@@ -1600,8 +1626,8 @@ Namespace SimpleFirewall
 
         Private Sub OnRuleRequested(sender As Object, e As RuleRequestEventArgs)
             If e.Path.EndsWith("\svchost.exe", StringComparison.OrdinalIgnoreCase) Then
-                If MessageBox.Show(Me, "svchost.exe hosts many Windows services. A rule for it affects all of them." & vbCrLf & vbCrLf & "Continue?",
-                                   "Simple Firewall", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+                If MessageBox.Show(Me, Tr("svchost.exe hosts many Windows services. A rule for it affects all of them.") & vbCrLf & vbCrLf & Tr("Continue?"),
+                                   Tr("Simple Firewall"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
             End If
             Try
                 _fw.AddRule(e.Path, e.Inbound, e.Allow)
@@ -1609,7 +1635,7 @@ Namespace SimpleFirewall
                 _flash = $"{Path.GetFileName(e.Path)}: {If(e.Allow, "allowed", "blocked")}"
                 LoadRules()
             Catch ex As Exception
-                MessageBox.Show(Me, ex.Message, "Could not create rule", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Could not create rule"), MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
         End Sub
 
@@ -1759,7 +1785,7 @@ Namespace SimpleFirewall
                 LoadRules()
             Catch ex As Exception
                 Log.Write("Could not create a rule from the toast", ex)
-                ShowProblem("Could not create rule: " & ex.Message)
+                ShowProblem(Tr("Could not create rule: ") & ex.Message)
             End Try
         End Sub
 
@@ -1801,9 +1827,9 @@ Namespace SimpleFirewall
             If _autoNames.Count = 0 Then Return
             Dim names As List(Of String) = _autoNames.Distinct().ToList()
             _autoNames.Clear()
-            Dim shown As String = String.Join(", ", names.Take(4)) & If(names.Count > 4, $" and {names.Count - 4} more", "")
-            NativeTray.ShowBalloon(_tray, "Simple Firewall", $"Allowed {names.Count} Microsoft-signed app(s): {shown}")
-            _flash = $"Auto-allowed {names.Count} Microsoft-signed app(s)"
+            Dim shown As String = String.Join(", ", names.Take(4)) & If(names.Count > 4, Tr(" and {0} more", names.Count - 4), "")
+            NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), Tr("Allowed {0} Microsoft-signed app(s): {1}", names.Count, shown))
+            _flash = Tr("Auto-allowed {0} Microsoft-signed app(s)", names.Count)
             LoadRules()
         End Sub
 
@@ -1818,16 +1844,16 @@ Namespace SimpleFirewall
                 missing = _fw.GetMissingAppRules(chkAll.Checked)
             Catch ex As Exception
                 Log.Write("Searching for missing apps failed", ex)
-                MessageBox.Show(Me, ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                MessageBox.Show(Me, ex.Message, Tr("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                 Return
             Finally
                 Cursor = Cursors.Default
             End Try
 
             If missing.Count = 0 Then
-                MessageBox.Show(Me, "No rules for applications that are no longer installed were found." &
-                                If(chkAll.Checked, "", vbCrLf & vbCrLf & "(Only rules created by Simple Firewall were checked. Tick ""Include system rules"" to check all rules.)"),
-                                "Remove missing apps", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                MessageBox.Show(Me, Tr("No rules for applications that are no longer installed were found.") &
+                                If(chkAll.Checked, "", vbCrLf & vbCrLf & Tr("(Only rules created by Simple Firewall were checked. Tick ""Include system rules"" to check all rules.)")),
+                                Tr("Remove missing apps"), MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
             End If
 
@@ -1845,7 +1871,7 @@ Namespace SimpleFirewall
                 Next
                 _ignored.Clear()
                 _monitor.ResetSeen()
-                _flash = $"Removed {removed} rule(s) of missing applications"
+                _flash = Tr("Removed {0} rule(s) of missing applications", removed)
                 RefreshAll()
             End Using
         End Sub
@@ -1876,27 +1902,27 @@ Namespace SimpleFirewall
             ' changes made through our own code right now (the event may not name the program)
             If c.ModifyingApplication = "" AndAlso (DateTime.UtcNow - _fw.LastOwnChangeUtc).TotalSeconds < 3 Then Return
 
-            Dim who As String = If(c.ModifyingApplication <> "", Path.GetFileName(c.ModifyingApplication), "another program")
+            Dim who As String = If(c.ModifyingApplication <> "", Path.GetFileName(c.ModifyingApplication), Tr("another program"))
             Select Case c.EventId
                 Case 2004, 2005, 2006
                     If c.RuleName.StartsWith("VBFW", StringComparison.OrdinalIgnoreCase) Then
                         _externalChange = True
                         Dim verb As String = If(c.EventId = 2004, "added", If(c.EventId = 2005, "changed", "deleted"))
-                        QueueAlert($"{who} {verb} the rule ""{c.RuleName}"", which Simple Firewall manages.")
+                        QueueAlert(Tr("{0} {1} the rule ""{2}"", which Simple Firewall manages.", who, verb, c.RuleName))
                         _alertNeedsRefresh = True
                     End If
                 Case 2033
                     _externalChange = True
-                    QueueAlert($"{who} deleted ALL Windows Firewall rules.")
+                    QueueAlert(Tr("{0} deleted ALL Windows Firewall rules.", who))
                     _alertNeedsRefresh = True
                 Case Else
                     ' a setting changed: look at what it is now
                     If Not _settings.AlertOnFirewallChanges Then Return
                     Try
                         If Not _fw.IsFirewallEnabled() Then
-                            QueueAlert($"The Windows Firewall is now OFF (changed by {who}).")
+                            QueueAlert(Tr("The Windows Firewall is now OFF (changed by {0}).", who))
                         ElseIf _strictActive AndAlso _fw.GetDefaultOutbound().Any(Function(v) v = 1) Then
-                            QueueAlert($"Strict mode is on, but the default outbound action was changed by {who}.")
+                            QueueAlert(Tr("Strict mode is on, but the default outbound action was changed by {0}.", who))
                         End If
                     Catch ex As Exception
                         Log.Write("Could not check the firewall state after a change", ex)
@@ -1914,15 +1940,15 @@ Namespace SimpleFirewall
         Private Sub OnAlertTimer(sender As Object, e As EventArgs)
             _alertTimer.Stop()
             If _alerts.Count = 0 Then Return
-            Dim text As String = If(_alerts.Count = 1, _alerts(0), $"{_alerts.Count} firewall changes by other programs. First: {_alerts(0)}")
+            Dim text As String = If(_alerts.Count = 1, _alerts(0), Tr("{0} firewall changes by other programs. First: {1}", _alerts.Count, _alerts(0)))
             _alerts.Clear()
             EnsureSelfRule()          ' in case our own rule was deleted or changed too
             If _externalChange Then
                 _externalChange = False
                 Dim healed As Integer = HealRules()
                 If healed > 0 Then
-                    text = "Put back the Simple Firewall rules that another program changed. " & text &
-                           " (Settings: turn off ""Undo rule changes made by other programs"" if you made this change yourself.)"
+                    text = Tr("Put back the Simple Firewall rules that another program changed. ") & text &
+                           Tr(" (Settings: turn off ""Undo rule changes made by other programs"" if you made this change yourself.)")
                 ElseIf Not _settings.AlertOnFirewallChanges Then
                     _alertNeedsRefresh = False         ' alerts are off and nothing had to be put back: just refresh
                     RefreshFromWindows()
@@ -1930,7 +1956,7 @@ Namespace SimpleFirewall
                 End If
             End If
             If text.Length > 250 Then text = text.Substring(0, 247) & "..."
-            NativeTray.ShowBalloon(_tray, "Simple Firewall - security alert", text, True)
+            NativeTray.ShowBalloon(_tray, Tr("Simple Firewall - security alert"), text, True)
             _flash = text
             If _alertNeedsRefresh Then
                 _alertNeedsRefresh = False
@@ -1965,7 +1991,7 @@ Namespace SimpleFirewall
                 End Try
 
                 If failure <> "" Then
-                    If manual Then MessageBox.Show(Me, "Could not check for updates:" & vbCrLf & failure, "Updates", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    If manual Then MessageBox.Show(Me, Tr("Could not check for updates:") & vbCrLf & failure, Tr("Updates"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
                     Return
                 End If
 
@@ -1973,19 +1999,19 @@ Namespace SimpleFirewall
                     _update = Nothing
                     lblUpdate.Visible = False
                     If manual Then
-                        MessageBox.Show(Me, "You are up to date (version " & Updater.CurrentVersion().ToString(3) & ").", "Updates",
+                        MessageBox.Show(Me, Tr("You are up to date (version {0}).", Updater.CurrentVersion().ToString(3)), Tr("Updates"),
                                         MessageBoxButtons.OK, MessageBoxIcon.Information)
                     End If
                     Return
                 End If
 
                 _update = info
-                lblUpdate.Text = $"Update available: v{info.Version.ToString(3)} - click to install"
+                lblUpdate.Text = Tr("Update available: v{0} - click to install", info.Version.ToString(3))
                 lblUpdate.Visible = True
                 If _settings.LastNotifiedVersion <> info.Version.ToString() Then
                     _settings.LastNotifiedVersion = info.Version.ToString()
                     _settings.Save()
-                    NativeTray.ShowBalloon(_tray, "Simple Firewall", $"Version {info.Version.ToString(3)} is available.")
+                    NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), Tr("Version {0} is available.", info.Version.ToString(3)))
                 End If
 
                 If manual Then
@@ -2012,8 +2038,8 @@ Namespace SimpleFirewall
             Dim label As String = lblUpdate.Text
             Try
                 If Updater.IsDevBuild() Then
-                    If Not auto AndAlso MessageBox.Show(Me, "This is a development build, which does not update itself. Open the releases page?",
-                                                        "Updates", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
+                    If Not auto AndAlso MessageBox.Show(Me, Tr("This is a development build, which does not update itself. Open the releases page?"),
+                                                        Tr("Updates"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
                         Process.Start(New ProcessStartInfo(If(info.PageUrl <> "", info.PageUrl, Updater.ReleasesPage)) With {.UseShellExecute = True})
                     End If
                     Return
@@ -2022,23 +2048,23 @@ Namespace SimpleFirewall
                 If Not auto Then
                     Dim notes As String = Updater.SimpleNotes(info.Notes)
                     If MessageBox.Show(Me,
-                        $"Version {info.Version.ToString(3)} is available (you have {Updater.CurrentVersion().ToString(3)})." &
-                        If(notes <> "", vbCrLf & vbCrLf & "What's new:" & vbCrLf & notes, "") & vbCrLf & vbCrLf &
-                        "Download and install it now? Simple Firewall will restart.",
-                        "Update Simple Firewall", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+                        Tr("Version {0} is available (you have {1}).", info.Version.ToString(3), Updater.CurrentVersion().ToString(3)) &
+                        If(notes <> "", vbCrLf & vbCrLf & Tr("What's new:") & vbCrLf & notes, "") & vbCrLf & vbCrLf &
+                        Tr("Download and install it now? Simple Firewall will restart."),
+                        Tr("Update Simple Firewall"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
                 End If
 
                 Dim prepared As PreparedUpdate = Nothing
                 Try
-                    lblUpdate.Text = "Downloading update... 0%"
-                    prepared = Await Updater.PrepareAsync(info, Sub(p) lblUpdate.Text = $"Downloading update... {p}%")
+                    lblUpdate.Text = Tr("Downloading update... 0%")
+                    prepared = Await Updater.PrepareAsync(info, Sub(p) lblUpdate.Text = Tr("Downloading update... {0}%", p))
                 Catch ex As Exception
                     Log.Write("Update download failed", ex)
                     lblUpdate.Text = label
                     If auto Then
-                        NativeTray.ShowBalloon(_tray, "Simple Firewall", "The update could not be downloaded: " & ex.Message, True)
+                        NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), Tr("The update could not be downloaded: ") & ex.Message, True)
                     Else
-                        MessageBox.Show(Me, ex.Message, "Update failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                        MessageBox.Show(Me, ex.Message, Tr("Update failed"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                     End If
                     Return
                 End Try
@@ -2046,14 +2072,14 @@ Namespace SimpleFirewall
                 If Not prepared.Verified Then
                     lblUpdate.Text = label
                     If auto Then
-                        NativeTray.ShowBalloon(_tray, "Simple Firewall", "An update is available, but this release has no published checksum, so it was not installed automatically. Click the update label to install it manually.", True)
+                        NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), Tr("An update is available, but this release has no published checksum, so it was not installed automatically. Click the update label to install it manually."), True)
                         Return
                     End If
-                    If MessageBox.Show(Me, "This release does not publish a SHA-256 checksum, so the download could not be verified." & vbCrLf & vbCrLf & "Install it anyway?",
-                                       "Unverified update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+                    If MessageBox.Show(Me, Tr("This release does not publish a SHA-256 checksum, so the download could not be verified.") & vbCrLf & vbCrLf & Tr("Install it anyway?"),
+                                       Tr("Unverified update"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
                 End If
 
-                lblUpdate.Text = "Installing update..."
+                lblUpdate.Text = Tr("Installing update...")
                 Try
                     RuleBackups.TryCreate(_fw, "update")
                     Updater.Recheck(prepared)           ' the file must still be exactly the one that was checked
@@ -2066,7 +2092,7 @@ Namespace SimpleFirewall
                     _exiting = False
                     Log.Write("Starting the update failed", ex)
                     lblUpdate.Text = label
-                    MessageBox.Show(Me, ex.Message, "Update failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    MessageBox.Show(Me, ex.Message, Tr("Update failed"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                 End Try
             Finally
                 _updateBusy = False

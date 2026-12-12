@@ -18,7 +18,7 @@ Namespace SimpleFirewall
         Public Sub New(tools As List(Of RiskyTool), alreadyBlocked As HashSet(Of String))
             AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
-            Text = "Block risky Windows tools"
+            Text = Tr("Block risky Windows tools")
             Icon = UiTheme.AppIcon()
             Font = New Font("Segoe UI", 9.0F)
             Tag = "card"
@@ -32,8 +32,8 @@ Namespace SimpleFirewall
             Dim lblTitle As New Label() With {.Text = "Block internet access for risky Windows tools", .Font = New Font("Segoe UI Semibold", 13.0F),
                                               .AutoSize = True, .Location = New Point(20, 14)}
             Dim lblSub As New Label() With {
-                .Text = "These tools come with Windows and are signed by Microsoft, which is why malware likes to use them to download" & vbCrLf &
-                        "and run its code. Most people never need them to go online. Untick any you use yourself.",
+                .Text = Tr("These tools come with Windows and are signed by Microsoft, which is why malware likes to use them to download") & vbCrLf &
+                        Tr("and run its code. Most people never need them to go online. Untick any you use yourself."),
                 .Tag = "muted", .AutoSize = True, .Location = New Point(22, 44)}
 
             lv.View = View.Details
@@ -44,13 +44,13 @@ Namespace SimpleFirewall
             lv.Location = New Point(20, 90)
             lv.Size = New Size(860, 370)
             lv.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
-            lv.Columns.Add("Tool", 150)
-            lv.Columns.Add("Why it's risky", 330)
-            lv.Columns.Add("Path", 360)
+            lv.Columns.Add(Tr("Tool"), 150)
+            lv.Columns.Add(Tr("Why it's risky"), 330)
+            lv.Columns.Add(Tr("Path"), 360)
             For Each t In tools
                 Dim blocked As Boolean = alreadyBlocked.Contains(t.Path)
                 Dim item As New ListViewItem(IO.Path.GetFileName(t.Path)) With {.Tag = t.Path, .Checked = t.Suggested AndAlso Not blocked}
-                item.SubItems.Add(If(blocked, "already blocked", t.Why))
+                item.SubItems.Add(If(blocked, Tr("already blocked"), t.Why))
                 item.SubItems.Add(t.Path)
                 If blocked Then item.ForeColor = UiTheme.TextMuted
                 lv.Items.Add(item)
@@ -61,7 +61,7 @@ Namespace SimpleFirewall
             btnBlock.Location = New Point(560, 486)
             btnBlock.Anchor = AnchorStyles.Bottom Or AnchorStyles.Right
             UiTheme.StyleButton(btnBlock, ButtonKind.Danger)
-            Dim btnCancel As New Button() With {.Text = "Cancel", .Width = 100, .Location = New Point(780, 486), .Anchor = AnchorStyles.Bottom Or AnchorStyles.Right}
+            Dim btnCancel As New Button() With {.Text = Tr("Cancel"), .Width = 100, .Location = New Point(780, 486), .Anchor = AnchorStyles.Bottom Or AnchorStyles.Right}
             UiTheme.StyleButton(btnCancel, ButtonKind.Neutral)
             AddHandler btnBlock.Click, Sub()
                                            Selected = lv.CheckedItems.Cast(Of ListViewItem)().Select(Function(i) CStr(i.Tag)).ToList()
@@ -74,7 +74,7 @@ Namespace SimpleFirewall
                                         End Sub
             CancelButton = btnCancel
 
-            Dim lblNote As New Label() With {.Text = "You can allow any of them again later in the Rules list.", .Tag = "muted", .AutoSize = True,
+            Dim lblNote As New Label() With {.Text = Tr("You can allow any of them again later in the Rules list."), .Tag = "muted", .AutoSize = True,
                                               .Location = New Point(22, 470), .Anchor = AnchorStyles.Bottom Or AnchorStyles.Left}
 
             Controls.AddRange({lblTitle, lblSub, lv, lblNote, btnBlock, btnCancel})
@@ -86,7 +86,7 @@ Namespace SimpleFirewall
         Private Sub UpdateButton()
             If _loading Then Return
             Dim n As Integer = lv.CheckedItems.Count
-            btnBlock.Text = $"Block {n} tool(s)"
+            btnBlock.Text = Tr("Block {0} tool(s)", n)
             btnBlock.Enabled = (n > 0)
         End Sub
 

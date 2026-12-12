@@ -50,7 +50,7 @@ Namespace SimpleFirewall
                 Dim folders As String() = If(t.Folders, {"System32", "SysWOW64"})
                 For Each f In folders
                     Dim p As String = Path.Combine(windowsDir, f.Replace("\"c, Path.DirectorySeparatorChar), t.Name)
-                    If File.Exists(p) Then result.Add(New RiskyTool With {.Path = p, .Why = t.Why, .Suggested = t.Suggested})
+                    If File.Exists(p) Then result.Add(New RiskyTool With {.Path = p, .Why = Tr(t.Why), .Suggested = t.Suggested})
                 Next
             Next
             Return result

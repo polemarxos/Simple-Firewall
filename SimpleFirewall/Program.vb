@@ -103,6 +103,11 @@ Namespace SimpleFirewall
                 Application.SetHighDpiMode(HighDpiMode.SystemAware)
                 Application.EnableVisualStyles()
                 Application.SetCompatibleTextRenderingDefault(False)
+                Try
+                    Lang.Init(AppSettings.Load().Language)
+                Catch ex As Exception
+                    Log.Write("Could not read the language setting", ex)
+                End Try
                 Application.Run(New MainForm(hasArg("--tray")))
             End Using
         End Sub

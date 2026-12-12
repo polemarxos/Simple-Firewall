@@ -134,7 +134,7 @@ Namespace SimpleFirewall
                 Else
                     Dim header As New AppEntry With {
                         .IsGroup = True, .Key = "grp:" & grp.Key.ToLowerInvariant(), .Name = members(0).Name,
-                        .PathText = members.Count & " locations", .Children = members}
+                        .PathText = Tr("{0} locations", members.Count), .Children = members}
                     header.Expanded = expandedGroups.Contains(header.Key)
                     For Each m In members
                         m.IsChild = True

@@ -16,15 +16,15 @@ Namespace SimpleFirewall
         Public ReadOnly Property ReasonText As String
             Get
                 Select Case Reason
-                    Case "daily" : Return "Daily backup"
-                    Case "manual" : Return "Made by you"
-                    Case "import" : Return "Before import"
-                    Case "delete" : Return "Before deleting rules"
-                    Case "remove-missing" : Return "Before removing missing apps"
-                    Case "restore" : Return "Before restoring a backup"
-                    Case "update" : Return "Before updating Simple Firewall"
-                    Case "self-heal" : Return "Before undoing changes by another program"
-                    Case "risky-tools" : Return "Before blocking risky Windows tools"
+                    Case "daily" : Return Tr("Daily backup")
+                    Case "manual" : Return Tr("Made by you")
+                    Case "import" : Return Tr("Before import")
+                    Case "delete" : Return Tr("Before deleting rules")
+                    Case "remove-missing" : Return Tr("Before removing missing apps")
+                    Case "restore" : Return Tr("Before restoring a backup")
+                    Case "update" : Return Tr("Before updating Simple Firewall")
+                    Case "self-heal" : Return Tr("Before undoing changes by another program")
+                    Case "risky-tools" : Return Tr("Before blocking risky Windows tools")
                     Case Else : Return Reason
                 End Select
             End Get

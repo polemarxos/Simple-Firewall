@@ -91,13 +91,13 @@ Namespace SimpleFirewall
             lv.BorderStyle = BorderStyle.FixedSingle
             lv.OwnerDraw = True
             lv.SmallImageList = New ImageList() With {.ImageSize = New Size(1, UiTheme.Px(Me, 32))}
-            lv.Columns.Add("Time", 110)
-            lv.Columns.Add("Application", 200)
-            lv.Columns.Add("Direction", 100)
-            lv.Columns.Add("Protocol", 80)
-            lv.Columns.Add("Remote host", 300)
+            lv.Columns.Add(Tr("Time"), 110)
+            lv.Columns.Add(Tr("Application"), 200)
+            lv.Columns.Add(Tr("Direction"), 100)
+            lv.Columns.Add(Tr("Protocol"), 80)
+            lv.Columns.Add(Tr("Remote host"), 300)
             lv.Columns.Add("Address", 150)
-            lv.Columns.Add("Port", 70)
+            lv.Columns.Add(Tr("Port"), 70)
             lv.Columns.Add("Result", 100)
             AddHandler lv.RetrieveVirtualItem, AddressOf OnRetrieve
             AddHandler lv.DrawColumnHeader, Sub(s, e) ListPainter.DrawHeader(e, -1, True)
@@ -107,11 +107,11 @@ Namespace SimpleFirewall
             AddHandler lv.SizeChanged, Sub() FitHostColumn()
 
             Dim ctx As New ContextMenuStrip()
-            ctx.Items.Add("Allow this app", Nothing, Sub() RequestRule(True))
-            ctx.Items.Add("Block this app", Nothing, Sub() RequestRule(False))
+            ctx.Items.Add(Tr("Allow this app"), Nothing, Sub() RequestRule(True))
+            ctx.Items.Add(Tr("Block this app"), Nothing, Sub() RequestRule(False))
             ctx.Items.Add(New ToolStripSeparator())
-            ctx.Items.Add("Copy address", Nothing, Sub() CopySelected(False))
-            ctx.Items.Add("Copy host name", Nothing, Sub() CopySelected(True))
+            ctx.Items.Add(Tr("Copy address"), Nothing, Sub() CopySelected(False))
+            ctx.Items.Add(Tr("Copy host name"), Nothing, Sub() CopySelected(True))
             AddHandler ctx.Opening, Sub(s, e)
                                         e.Cancel = (lv.SelectedIndices.Count = 0)
                                     End Sub
@@ -128,20 +128,20 @@ Namespace SimpleFirewall
 
             ' ----- toolbar -----
             Dim pnlTop As New Panel() With {.Dock = DockStyle.Top, .Height = 58}
-            txtSearch.PlaceholderText = "Search application, host or address..."
+            txtSearch.PlaceholderText = Tr("Search application, host or address...")
             txtSearch.Location = New Point(20, 17)
             txtSearch.Width = 280
             AddHandler txtSearch.TextChanged, Sub() RebuildView()
 
             cboResult.DropDownStyle = ComboBoxStyle.DropDownList
-            cboResult.Items.AddRange({"All results", "Allowed", "Blocked"})
+            cboResult.Items.AddRange({Tr("All results"), Tr("Allowed"), Tr("Blocked")})
             cboResult.SelectedIndex = 0
             cboResult.Location = New Point(312, 17)
             cboResult.Width = 120
             AddHandler cboResult.SelectedIndexChanged, Sub() RebuildView()
 
             cboDir.DropDownStyle = ComboBoxStyle.DropDownList
-            cboDir.Items.AddRange({"All directions", "Incoming", "Outgoing"})
+            cboDir.Items.AddRange({Tr("All directions"), Tr("Incoming"), Tr("Outgoing")})
             cboDir.SelectedIndex = 0
             cboDir.Location = New Point(444, 17)
             cboDir.Width = 130
@@ -155,7 +155,7 @@ Namespace SimpleFirewall
             btnPause.Width = 84
             UiTheme.StyleButton(btnPause, ButtonKind.Neutral)
             AddHandler btnPause.Click, AddressOf OnPause
-            btnExport.Text = "Export CSV"
+            btnExport.Text = Tr("Export CSV")
             btnExport.Width = 100
             UiTheme.StyleButton(btnExport, ButtonKind.Neutral)
             AddHandler btnExport.Click, AddressOf OnExport
@@ -163,7 +163,7 @@ Namespace SimpleFirewall
             btnClear.Width = 80
             UiTheme.StyleButton(btnClear, ButtonKind.DangerOutline)
             AddHandler btnClear.Click, AddressOf OnClear
-            btnMonitor.Text = "Recording: Off"
+            btnMonitor.Text = Tr("Recording: Off")
             btnMonitor.Width = 140
             UiTheme.StyleButton(btnMonitor, ButtonKind.Neutral)
             AddHandler btnMonitor.Click, Sub() RaiseEvent MonitoringToggleRequested(Me, EventArgs.Empty)
@@ -186,7 +186,7 @@ Namespace SimpleFirewall
         ' Called by the main window: recording on = new connections are listed and saved to connections.csv.
         Public Sub SetRecording(enabled As Boolean)
             _recordingOn = enabled
-            btnMonitor.Text = If(enabled, "Recording: On", "Recording: Off")
+            btnMonitor.Text = If(enabled, Tr("Recording: On"), Tr("Recording: Off"))
             UiTheme.StyleButton(btnMonitor, If(enabled, ButtonKind.Success, ButtonKind.Neutral))
             If Not enabled Then
                 FlushWriter()
@@ -199,9 +199,9 @@ Namespace SimpleFirewall
 
         Private Sub UpdateInfo()
             Dim state As String = If(_recordingOn,
-                "Recording is on: new connections are listed and saved to connections.csv.",
-                "Recording is off: nothing new is listed or saved. Turn it on to start recording.")
-            lblInfo.Text = $"{_view.Count} shown of {_all.Count} entries   |   {state}"
+                Tr("Recording is on: new connections are listed and saved to connections.csv."),
+                Tr("Recording is off: nothing new is listed or saved. Turn it on to start recording."))
+            lblInfo.Text = Tr("{0} shown of {1} entries   |   {2}", _view.Count, _all.Count, state)
         End Sub
 
         ' =====================================================================
@@ -319,7 +319,7 @@ Namespace SimpleFirewall
                     g.DrawImage(IconCache.ForPath(en.Path), r.X + 10, r.Y + (r.Height - sz) \ 2, sz, sz)
                     ListPainter.DrawCellText(g, en.AppName, r, UiTheme.TextPrimary, True, 10 + sz + 8)
                 Case 2
-                    Dim txt As String = If(en.Inbound, ChrW(&H2193) & "  Incoming", ChrW(&H2191) & "  Outgoing")
+                    Dim txt As String = If(en.Inbound, ChrW(&H2193) & Tr("  Incoming"), ChrW(&H2191) & Tr("  Outgoing"))
                     ListPainter.DrawCellText(g, txt, r, UiTheme.TextPrimary)
                 Case 3
                     ListPainter.DrawCellText(g, en.Protocol, r, UiTheme.TextMuted)
@@ -333,9 +333,9 @@ Namespace SimpleFirewall
                     ListPainter.DrawCellText(g, en.RemotePort, r, UiTheme.TextMuted)
                 Case 7
                     If en.Blocked Then
-                        ListPainter.DrawBadge(Me, g, r, "Blocked", UiTheme.BlockBadgeBack, UiTheme.BlockBadgeFore)
+                        ListPainter.DrawBadge(Me, g, r, Tr("Blocked"), UiTheme.BlockBadgeBack, UiTheme.BlockBadgeFore)
                     Else
-                        ListPainter.DrawBadge(Me, g, r, "Allowed", UiTheme.AllowBadgeBack, UiTheme.AllowBadgeFore)
+                        ListPainter.DrawBadge(Me, g, r, Tr("Allowed"), UiTheme.AllowBadgeBack, UiTheme.AllowBadgeFore)
                     End If
             End Select
         End Sub
@@ -372,7 +372,7 @@ Namespace SimpleFirewall
 
         Private Sub OnExport(sender As Object, e As EventArgs)
             Using dlg As New SaveFileDialog()
-                dlg.Filter = "CSV file (*.csv)|*.csv"
+                dlg.Filter = Tr("CSV file") & " (*.csv)|*.csv"
                 dlg.FileName = "connections-" & DateTime.Now.ToString("yyyyMMdd-HHmm") & ".csv"
                 If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
                 Try
@@ -386,15 +386,15 @@ Namespace SimpleFirewall
                             en.RemotePort, en.LocalPort, If(en.Blocked, "Blocked", "Allowed")}))
                     Next
                     File.WriteAllText(dlg.FileName, sb.ToString(), Encoding.UTF8)
-                    MessageBox.Show(Me, $"Exported {_view.Count} entries.", "Export", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    MessageBox.Show(Me, Tr("Exported {0} entries.", _view.Count), Tr("Export"), MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Catch ex As Exception
-                    MessageBox.Show(Me, ex.Message, "Export failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    MessageBox.Show(Me, ex.Message, Tr("Export failed"), MessageBoxButtons.OK, MessageBoxIcon.Error)
                 End Try
             End Using
         End Sub
 
         Private Sub OnClear(sender As Object, e As EventArgs)
-            If MessageBox.Show(Me, "Clear the list and delete the saved history file?", "Clear history",
+            If MessageBox.Show(Me, Tr("Clear the list and delete the saved history file?"), Tr("Clear history"),
                                MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
             _all.Clear()
             _view.Clear()

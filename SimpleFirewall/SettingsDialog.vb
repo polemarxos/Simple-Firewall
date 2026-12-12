@@ -12,6 +12,7 @@ Namespace SimpleFirewall
         Public RestartIfClosed As Boolean
         Public BlockUntilStart As Boolean
         Public ThemeIndex As Integer
+        Public Language As String = ""
         Public TrackUsage As Boolean
         Public MonitorConnections As Boolean
         Public TimeoutSeconds As Integer
@@ -38,6 +39,8 @@ Namespace SimpleFirewall
         Private ReadOnly chkAskUnsigned As New CheckBox()
         Private ReadOnly chkAutoInstall As New CheckBox()
         Private ReadOnly cboTheme As New ComboBox()
+        Private ReadOnly cboLanguage As New ComboBox()
+        Private Shared ReadOnly LanguageCodes As String() = {"", "en", "el"}
         Private ReadOnly cboTimeout As New ComboBox()
         Private ReadOnly cboTimeoutAction As New ComboBox()
 
@@ -46,7 +49,7 @@ Namespace SimpleFirewall
         Public Sub New(startupEnabled As Boolean, settings As AppSettings)
             AutoScaleDimensions = New SizeF(96.0F, 96.0F)
             AutoScaleMode = AutoScaleMode.Dpi
-            Text = "Settings"
+            Text = Tr("Settings")
             Icon = UiTheme.AppIcon()
             Font = New Font("Segoe UI", 9.0F)
             Tag = "card"
@@ -59,11 +62,11 @@ Namespace SimpleFirewall
 
             ' buttons stay visible at the bottom, the rest scrolls if the screen is small
             Dim pnlButtons As New Panel() With {.Dock = DockStyle.Bottom, .Height = 62, .Tag = "card"}
-            Dim btnOk As New Button() With {.Text = "Save", .Location = New Point(388, 13), .Width = 100}
+            Dim btnOk As New Button() With {.Text = Tr("Save"), .Location = New Point(388, 13), .Width = 100}
             UiTheme.StyleButton(btnOk, ButtonKind.Primary)
-            Dim btnCancel As New Button() With {.Text = "Cancel", .Location = New Point(496, 13), .Width = 100}
+            Dim btnCancel As New Button() With {.Text = Tr("Cancel"), .Location = New Point(496, 13), .Width = 100}
             UiTheme.StyleButton(btnCancel, ButtonKind.Neutral)
-            Dim btnLog As New Button() With {.Text = "Open log folder", .Location = New Point(20, 13), .Width = 140}
+            Dim btnLog As New Button() With {.Text = Tr("Open log folder"), .Location = New Point(20, 13), .Width = 140}
             UiTheme.StyleButton(btnLog, ButtonKind.Neutral)
             AddHandler btnLog.Click, Sub()
                                          Try
@@ -77,37 +80,48 @@ Namespace SimpleFirewall
             Dim pnl As New Panel() With {.Dock = DockStyle.Fill, .AutoScroll = True, .Tag = "card"}
 
             Dim y As Integer = 14
-            pnl.Controls.Add(MakeHeader("General", y))
+            pnl.Controls.Add(MakeHeader(Tr("General"), y))
             y += 34
 
-            _startupNote = AddOption(pnl, chkStartup, "Start Simple Firewall when I sign in to Windows",
-                                     startupEnabled OrElse settings.BlockUntilStart, StartupNoteText, y)
-            AddOption(pnl, chkRestart, "Restart Simple Firewall if something else closes it", settings.RestartIfClosed,
-                      "If Task Manager or another program ends it, it starts again and tells you.", y)
+            _startupNote = AddOption(pnl, chkStartup, Tr("Start Simple Firewall when I sign in to Windows"),
+                                     startupEnabled OrElse settings.BlockUntilStart, Tr(StartupNoteText), y)
+            AddOption(pnl, chkRestart, Tr("Restart Simple Firewall if something else closes it"), settings.RestartIfClosed,
+                      Tr("If Task Manager or another program ends it, it starts again and tells you."), y)
             AddHandler chkStartup.CheckedChanged, Sub() chkRestart.Enabled = chkStartup.Checked
             chkRestart.Enabled = chkStartup.Checked
 
-            pnl.Controls.Add(MakeLabel("Theme", y))
+            pnl.Controls.Add(MakeLabel(Tr("Theme"), y))
             cboTheme.DropDownStyle = ComboBoxStyle.DropDownList
-            cboTheme.Items.AddRange({"Follow Windows", "Light", "Dark"})
+            cboTheme.Items.AddRange({Tr("Follow Windows"), Tr("Light"), Tr("Dark")})
             cboTheme.SelectedIndex = Math.Max(0, Math.Min(2, settings.Theme))
             cboTheme.Location = New Point(22, y + 22)
             cboTheme.Width = 200
             pnl.Controls.Add(cboTheme)
+
+            ' languages are shown in their own language, so anyone can find theirs
+            Dim lblLang As Label = MakeLabel(Tr("Language"), y)
+            lblLang.Left = 240
+            pnl.Controls.Add(lblLang)
+            cboLanguage.DropDownStyle = ComboBoxStyle.DropDownList
+            cboLanguage.Items.AddRange({Tr("Same as Windows"), "English", "Ελληνικά"})
+            cboLanguage.SelectedIndex = Math.Max(0, Array.IndexOf(LanguageCodes, If(settings.Language, "")))
+            cboLanguage.Location = New Point(240, y + 22)
+            cboLanguage.Width = 200
+            pnl.Controls.Add(cboLanguage)
             y += 62
 
-            AddOption(pnl, chkTrack, "Track data usage per app", settings.TrackUsage,
-                      "Shows how much each app downloads and uploads (Data usage tab).", y)
-            AddOption(pnl, chkMonitor, "Record connection history", settings.MonitorConnections,
-                      "Keeps a list of connections in the Connections tab and saves it to a file.", y)
+            AddOption(pnl, chkTrack, Tr("Track data usage per app"), settings.TrackUsage,
+                      Tr("Shows how much each app downloads and uploads (Data usage tab)."), y)
+            AddOption(pnl, chkMonitor, Tr("Record connection history"), settings.MonitorConnections,
+                      Tr("Keeps a list of connections in the Connections tab and saves it to a file."), y)
 
             ' ----- popups -----
             y += 6
-            pnl.Controls.Add(MakeHeader("Popups", y))
+            pnl.Controls.Add(MakeHeader(Tr("Popups"), y))
             y += 34
-            pnl.Controls.Add(MakeLabel("If I don't answer a popup", y))
+            pnl.Controls.Add(MakeLabel(Tr("If I don't answer a popup"), y))
             cboTimeout.DropDownStyle = ComboBoxStyle.DropDownList
-            cboTimeout.Items.AddRange({"Wait until I answer", "After 15 seconds", "After 30 seconds", "After 1 minute", "After 2 minutes"})
+            cboTimeout.Items.AddRange({Tr("Wait until I answer"), Tr("After 15 seconds"), Tr("After 30 seconds"), Tr("After 1 minute"), Tr("After 2 minutes")})
             Dim idx As Integer = Array.IndexOf(TimeoutValues, settings.PromptTimeoutSeconds)
             cboTimeout.SelectedIndex = If(idx < 0, 0, idx)
             cboTimeout.Location = New Point(22, y + 22)
@@ -115,27 +129,27 @@ Namespace SimpleFirewall
             pnl.Controls.Add(cboTimeout)
 
             cboTimeoutAction.DropDownStyle = ComboBoxStyle.DropDownList
-            cboTimeoutAction.Items.AddRange({"Block for 1 hour", "Allow for 1 hour", "Ask me again later"})
+            cboTimeoutAction.Items.AddRange({Tr("Block for 1 hour"), Tr("Allow for 1 hour"), Tr("Ask me again later")})
             cboTimeoutAction.SelectedIndex = Math.Max(0, Math.Min(2, settings.TimeoutAction))
             cboTimeoutAction.Location = New Point(240, y + 22)
             cboTimeoutAction.Width = 200
             pnl.Controls.Add(cboTimeoutAction)
             y += 66
 
-            AddOption(pnl, chkAutoMs, "Auto-allow Microsoft-signed apps", settings.AutoAllowMicrosoft,
-                      "Windows' own programs go online without a popup. Risky tools still ask.", y)
+            AddOption(pnl, chkAutoMs, Tr("Auto-allow Microsoft-signed apps"), settings.AutoAllowMicrosoft,
+                      Tr("Windows' own programs go online without a popup. Risky tools still ask."), y)
 
             ' ----- updates -----
             y += 6
-            pnl.Controls.Add(MakeHeader("Updates", y))
+            pnl.Controls.Add(MakeHeader(Tr("Updates"), y))
             y += 34
-            AddOption(pnl, chkAutoCheck, "Check for updates automatically", settings.AutoCheckUpdates,
-                      "Checks GitHub when the app starts and every few hours.", y)
-            AddOption(pnl, chkAutoInstall, "Install updates automatically, without asking", settings.AutoInstallUpdates,
-                      "Only signed, verified updates. The app restarts to update.", y)
-            pnl.Controls.Add(MakeNote("Version " & Updater.CurrentVersion().ToString(3) & " - " & SelfCheck.Describe(), y, 22))
+            AddOption(pnl, chkAutoCheck, Tr("Check for updates automatically"), settings.AutoCheckUpdates,
+                      Tr("Checks GitHub when the app starts and every few hours."), y)
+            AddOption(pnl, chkAutoInstall, Tr("Install updates automatically, without asking"), settings.AutoInstallUpdates,
+                      Tr("Only signed, verified updates. The app restarts to update."), y)
+            pnl.Controls.Add(MakeNote(Tr("Version {0} - {1}", Updater.CurrentVersion().ToString(3), SelfCheck.Describe()), y, 22))
             y += 28
-            Dim btnCheckNow As New Button() With {.Text = "Check now", .Location = New Point(42, y), .Width = 130}
+            Dim btnCheckNow As New Button() With {.Text = Tr("Check now"), .Location = New Point(42, y), .Width = 130}
             UiTheme.StyleButton(btnCheckNow, ButtonKind.Neutral)
             AddHandler btnCheckNow.Click, Sub()
                                               CheckNowRequested = True
@@ -147,27 +161,27 @@ Namespace SimpleFirewall
             y += 52
 
             ' ----- protection -----
-            pnl.Controls.Add(MakeHeader("Protection", y))
+            pnl.Controls.Add(MakeHeader(Tr("Protection"), y))
             y += 34
-            AddOption(pnl, chkLockdown, "Lockdown: block all traffic while Simple Firewall isn't running", settings.BlockUntilStart,
-                      "Covers startup, crashes and shutdown. Needs Start with Windows.", y)
+            AddOption(pnl, chkLockdown, Tr("Lockdown: block all traffic while Simple Firewall isn't running"), settings.BlockUntilStart,
+                      Tr("Covers startup, crashes and shutdown. Needs Start with Windows."), y)
             AddHandler chkLockdown.CheckedChanged, AddressOf OnLockdownChanged
 
             Dim lblWarn As New Label() With {
-                .Text = "If the app can't start, you'll have no internet. To fix it, start Simple Firewall, or run as administrator:" &
-                        vbCrLf & "netsh advfirewall firewall delete rule name=""VBFW Lockdown (Outbound)""",
+                .Text = Tr("If the app can't start, you'll have no internet. To fix it, start Simple Firewall, or run as administrator:") &
+                        vbCrLf & Tr("netsh advfirewall firewall delete rule name=""VBFW Lockdown (Outbound)"""),
                 .Tag = "warn", .Location = New Point(42, y - 4), .Size = New Size(540, 52),
                 .Padding = New Padding(8, 6, 8, 6), .Font = New Font("Segoe UI", 8.5F)
             }
             pnl.Controls.Add(lblWarn)
             y += 60
 
-            AddOption(pnl, chkAlerts, "Alert me when other programs change the firewall", settings.AlertOnFirewallChanges,
-                      "Warns you if something turns the firewall off or edits its rules.", y)
-            AddOption(pnl, chkSelfHeal, "Undo rule changes made by other programs", settings.SelfHealRules,
-                      "Puts back rules another program deleted or changed.", y)
-            AddOption(pnl, chkAskUnsigned, "Ask again when an allowed unsigned app changes", settings.AskWhenUnsignedAppChanges,
-                      "Signed apps updated by the same publisher never ask.", y)
+            AddOption(pnl, chkAlerts, Tr("Alert me when other programs change the firewall"), settings.AlertOnFirewallChanges,
+                      Tr("Warns you if something turns the firewall off or edits its rules."), y)
+            AddOption(pnl, chkSelfHeal, Tr("Undo rule changes made by other programs"), settings.SelfHealRules,
+                      Tr("Puts back rules another program deleted or changed."), y)
+            AddOption(pnl, chkAskUnsigned, Tr("Ask again when an allowed unsigned app changes"), settings.AskWhenUnsignedAppChanges,
+                      Tr("Signed apps updated by the same publisher never ask."), y)
             y += 10
 
             AddHandler btnOk.Click, Sub()
@@ -193,6 +207,7 @@ Namespace SimpleFirewall
             RestartIfClosed = chkRestart.Checked
             BlockUntilStart = chkLockdown.Checked
             ThemeIndex = cboTheme.SelectedIndex
+            Language = LanguageCodes(Math.Max(0, cboLanguage.SelectedIndex))
             TrackUsage = chkTrack.Checked
             MonitorConnections = chkMonitor.Checked
             TimeoutSeconds = TimeoutValues(cboTimeout.SelectedIndex)
@@ -245,8 +260,8 @@ Namespace SimpleFirewall
         Private Sub UpdateStartupLock(lockdownOn As Boolean)
             chkStartup.Enabled = Not lockdownOn
             _startupNote.Text = If(lockdownOn,
-                "Always on while Lockdown (below) is on, because Lockdown needs it.",
-                StartupNoteText)
+                Tr("Always on while Lockdown (below) is on, because Lockdown needs it."),
+                Tr(StartupNoteText))
         End Sub
     End Class
 End Namespace

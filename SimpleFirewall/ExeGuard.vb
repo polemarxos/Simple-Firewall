@@ -159,7 +159,7 @@ Namespace SimpleFirewall
             ' a Windows tool that malware likes, copied over an allowed program, is never a normal update
             If FileTrust.IsAbusable("", now.OriginalName, now.InternalName) AndAlso
                Not FileTrust.IsAbusable(Path.GetFileName(old.Path), "", "") Then
-                reason = $"was replaced by a copy of the Windows tool {If(now.OriginalName <> "", now.OriginalName, now.InternalName)}"
+                reason = Tr("was replaced by a copy of the Windows tool {0}", If(now.OriginalName <> "", now.OriginalName, now.InternalName))
                 Return ExeVerdict.Suspicious
             End If
 
@@ -171,11 +171,11 @@ Namespace SimpleFirewall
                     Return ExeVerdict.AcceptedUpdate
                 End If
                 If isSigned Then
-                    reason = $"is now signed by ""{now.Publisher}"" instead of ""{old.Publisher}"""
+                    reason = Tr("is now signed by ""{0}"" instead of ""{1}""", now.Publisher, old.Publisher)
                 ElseIf now.Status = "Invalid" Then
-                    reason = $"has a broken signature (it was signed by ""{old.Publisher}"")"
+                    reason = Tr("has a broken signature (it was signed by ""{0}"")", old.Publisher)
                 Else
-                    reason = $"is no longer signed (it was signed by ""{old.Publisher}"")"
+                    reason = Tr("is no longer signed (it was signed by ""{0}"")", old.Publisher)
                 End If
                 Return ExeVerdict.Suspicious
             End If
@@ -183,8 +183,8 @@ Namespace SimpleFirewall
             ' it was not signed: a change can't be told apart from a replaced file
             If Not askForUnsigned Then Return ExeVerdict.AcceptedUpdate
             If now.Sha256 = "" AndAlso old.Sha256 = "" Then Return ExeVerdict.AcceptedUpdate   ' too big to hash: can't compare
-            reason = If(isSigned, $"changed (it was not signed, now it is signed by ""{now.Publisher}"")",
-                                   "changed, and it is not signed, so the new file can't be confirmed")
+            reason = If(isSigned, Tr("changed (it was not signed, now it is signed by ""{0}"")", now.Publisher),
+                                   Tr("changed, and it is not signed, so the new file can't be confirmed"))
             Return ExeVerdict.Suspicious
         End Function
 

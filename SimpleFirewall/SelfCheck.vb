@@ -50,11 +50,11 @@ Namespace SimpleFirewall
 
         Public Function Describe() As String
             Select Case Result
-                Case SelfCheckResult.Official : Return "official build (checked against GitHub)"
-                Case SelfCheckResult.Modified : Return "NOT the official build - download it again from GitHub"
-                Case SelfCheckResult.DevBuild : Return "local build"
-                Case SelfCheckResult.Unknown : Return "not verified yet"
-                Case Else : Return "checking..."
+                Case SelfCheckResult.Official : Return Tr("official build (checked against GitHub)")
+                Case SelfCheckResult.Modified : Return Tr("NOT the official build - download it again from GitHub")
+                Case SelfCheckResult.DevBuild : Return Tr("local build")
+                Case SelfCheckResult.Unknown : Return Tr("not verified yet")
+                Case Else : Return Tr("checking...")
             End Select
         End Function
     End Module

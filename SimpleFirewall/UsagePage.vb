@@ -47,11 +47,11 @@ Namespace SimpleFirewall
             lv.BorderStyle = BorderStyle.FixedSingle
             lv.OwnerDraw = True
             lv.SmallImageList = New ImageList() With {.ImageSize = New Size(1, UiTheme.Px(Me, 34))}
-            lv.Columns.Add("Application", 280)
-            lv.Columns.Add("Downloaded", 120)
-            lv.Columns.Add("Uploaded", 120)
-            lv.Columns.Add("Total", 120)
-            lv.Columns.Add("Share", 300)
+            lv.Columns.Add(Tr("Application"), 280)
+            lv.Columns.Add(Tr("Downloaded"), 120)
+            lv.Columns.Add(Tr("Uploaded"), 120)
+            lv.Columns.Add(Tr("Total"), 120)
+            lv.Columns.Add(Tr("Share"), 300)
             AddHandler lv.DrawColumnHeader, Sub(s, e) ListPainter.DrawHeader(e, -1, True)
             AddHandler lv.DrawItem, Sub(s, e)
                                     End Sub
@@ -70,9 +70,9 @@ Namespace SimpleFirewall
 
             ' ----- toolbar -----
             Dim pnlTop As New Panel() With {.Dock = DockStyle.Top, .Height = 58}
-            Dim lblRange As New Label() With {.Text = "Period:", .AutoSize = True, .Location = New Point(20, 21), .Tag = "muted"}
+            Dim lblRange As New Label() With {.Text = Tr("Period:"), .AutoSize = True, .Location = New Point(20, 21), .Tag = "muted"}
             cboRange.DropDownStyle = ComboBoxStyle.DropDownList
-            cboRange.Items.AddRange({"Last hour", "Last 7 days", "Last 30 days"})
+            cboRange.Items.AddRange({Tr("Last hour"), Tr("Last 7 days"), Tr("Last 30 days")})
             cboRange.SelectedIndex = 0
             cboRange.Location = New Point(75, 17)
             cboRange.Width = 140
@@ -83,7 +83,7 @@ Namespace SimpleFirewall
             lblSummary.Font = New Font("Segoe UI Semibold", 9.5F)
 
             Dim pnlRight As New Panel() With {.Dock = DockStyle.Right, .Width = 150, .Padding = New Padding(0, 11, 20, 11)}
-            btnClear.Text = "Clear data"
+            btnClear.Text = Tr("Clear data")
             btnClear.Dock = DockStyle.Fill
             UiTheme.StyleButton(btnClear, ButtonKind.DangerOutline)
             AddHandler btnClear.Click, AddressOf OnClear
@@ -118,7 +118,7 @@ Namespace SimpleFirewall
             lblStatus.Visible = (lblStatus.Text <> "")
             If _tracker Is Nothing Then
                 lv.Items.Clear()
-                chart.SetData("Data usage", New String() {}, New Long() {}, New Long() {}, False)
+                chart.SetData(Tr("Data usage"), New String() {}, New Long() {}, New Long() {}, False)
                 lblSummary.Text = ""
                 Return
             End If
@@ -133,14 +133,14 @@ Namespace SimpleFirewall
                 totalUp += r.Up
                 If r.Total > _maxTotal Then _maxTotal = r.Total
             Next
-            lblSummary.Text = $"Downloaded {UiTheme.FormatBytes(totalDown)}      Uploaded {UiTheme.FormatBytes(totalUp)}"
+            lblSummary.Text = Tr("Downloaded {0}      Uploaded {1}", UiTheme.FormatBytes(totalDown), UiTheme.FormatBytes(totalUp))
 
             ' rebuild list, keep the selection
             lv.BeginUpdate()
             Try
                 lv.Items.Clear()
-                Dim allRow As New UsageRow With {.Key = Nothing, .Name = "All apps", .Down = totalDown, .Up = totalUp}
-                Dim first As New ListViewItem("All apps") With {.Tag = allRow}
+                Dim allRow As New UsageRow With {.Key = Nothing, .Name = Tr("All apps"), .Down = totalDown, .Up = totalUp}
+                Dim first As New ListViewItem(Tr("All apps")) With {.Tag = allRow}
                 For i As Integer = 1 To 4
                     first.SubItems.Add("")
                 Next
@@ -171,7 +171,7 @@ Namespace SimpleFirewall
             Dim up As Long() = Nothing
             Dim range As Integer = cboRange.SelectedIndex
             _tracker.GetSeries(_selectedKey, range, labels, down, up)
-            Dim title As String = UsageTracker.DisplayName(_selectedKey) & If(range = 0, "  -  traffic per minute", "  -  traffic per day")
+            Dim title As String = UsageTracker.DisplayName(_selectedKey) & If(range = 0, Tr("  -  traffic per minute"), Tr("  -  traffic per day"))
             chart.SetData(title, labels, down, up, range <> 0)
         End Sub
 
@@ -184,7 +184,7 @@ Namespace SimpleFirewall
 
         Private Sub OnClear(sender As Object, e As EventArgs)
             If _tracker Is Nothing Then Return
-            If MessageBox.Show(Me, "Delete all recorded data usage?", "Clear data usage",
+            If MessageBox.Show(Me, Tr("Delete all recorded data usage?"), Tr("Clear data usage"),
                                MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
             _tracker.Clear()
             _selectedKey = Nothing

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.0
+
+- Greek / English: the app follows Windows' display language, or choose one in Settings -> Language (applies at the
+  next start). Logs stay in English.
+- Fixed: expanding a group in the rules list jumped back to the top of the list
+
 ## 2.8.0
 
 - Panic button in the tray menu: *Block all internet now* blocks every connection in and out until you choose

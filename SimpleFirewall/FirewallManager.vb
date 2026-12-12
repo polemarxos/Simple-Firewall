@@ -46,8 +46,8 @@ Namespace SimpleFirewall
 
         Public ReadOnly Property DisplayName As String
             Get
-                If PackageFamily <> "" Then Return "Store app: " & PackageFamily.Split("_"c)(0)
-                If ServiceName <> "" Then Return "Service: " & ServiceName
+                If PackageFamily <> "" Then Return Tr("Store app: {0}", PackageFamily.Split("_"c)(0))
+                If ServiceName <> "" Then Return Tr("Service: {0}", ServiceName)
                 If Program <> "" Then Return Path.GetFileName(Program)
                 Return Name
             End Get
@@ -86,13 +86,13 @@ Namespace SimpleFirewall
 
         Public ReadOnly Property ExpiresText As String
             Get
-                If SessionOnly Then Return "Until exit"
+                If SessionOnly Then Return Tr("Until exit")
                 If ExpiresAt.HasValue Then
                     Dim left As TimeSpan = ExpiresAt.Value - DateTime.Now
-                    If left.TotalSeconds <= 0 Then Return "expired"
-                    If left.TotalDays >= 1 Then Return CInt(Math.Floor(left.TotalDays)) & "d " & left.Hours & "h left"
-                    If left.TotalHours >= 1 Then Return CInt(Math.Floor(left.TotalHours)) & "h " & left.Minutes & "m left"
-                    Return Math.Max(1, left.Minutes) & "m left"
+                    If left.TotalSeconds <= 0 Then Return Tr("expired")
+                    If left.TotalDays >= 1 Then Return Tr("{0}d {1}h left", CInt(Math.Floor(left.TotalDays)), left.Hours)
+                    If left.TotalHours >= 1 Then Return Tr("{0}h {1}m left", CInt(Math.Floor(left.TotalHours)), left.Minutes)
+                    Return Tr("{0}m left", Math.Max(1, left.Minutes))
                 End If
                 Return "-"
             End Get
