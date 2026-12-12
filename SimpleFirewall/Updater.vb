@@ -198,6 +198,12 @@ Namespace SimpleFirewall
                 ' a check is small: give up after a minute instead of the 10 minutes allowed for downloads
                 Using cts As New Threading.CancellationTokenSource(TimeSpan.FromSeconds(60))
                 Using resp = Await Http.SendAsync(req, cts.Token)
+                    If resp.StatusCode = Net.HttpStatusCode.Forbidden OrElse resp.StatusCode = CType(429, Net.HttpStatusCode) Then
+                        ' GitHub's API allows 60 requests an hour per internet address (shared by every app on this PC,
+                        ' and sometimes by other customers of the same provider): use the normal web pages instead
+                        Log.Write("GitHub API limit reached (" & CInt(resp.StatusCode) & "), checking the releases page instead")
+                        Return Await GetLatestFromWebAsync()
+                    End If
                     resp.EnsureSuccessStatusCode()
                     Dim json As String = Await resp.Content.ReadAsStringAsync(cts.Token)
                     Using doc = JsonDocument.Parse(json)
@@ -212,6 +218,75 @@ Namespace SimpleFirewall
                     End Using
                 End Using
                 End Using
+            End Using
+        End Function
+
+        ' ---------- without the API (no hourly limit) ----------
+
+        Private ReadOnly WebBase As String = "https://github.com/" & Repo
+        Private ReadOnly HttpNoRedirect As HttpClient = CreateNoRedirectClient()
+
+        Private Function CreateNoRedirectClient() As HttpClient
+            Dim c As New HttpClient(New HttpClientHandler() With {.AllowAutoRedirect = False})
+            c.Timeout = TimeSpan.FromSeconds(60)
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("SimpleFirewall-Updater/" & CurrentVersion().ToString(3))
+            Return c
+        End Function
+
+        ''' <summary>
+        ''' Release download links built from the tag, the same names the build uses. They're only trusted after
+        ''' SHA256SUMS.txt passes the signature check, exactly like the ones the API returns.
+        ''' </summary>
+        Friend Function WebRelease(tag As String) As UpdateInfo
+            Dim core As String = tag.TrimStart("v"c, "V"c).Split("-"c)(0)
+            Dim v As Version = Nothing
+            If Not Version.TryParse(core, v) Then Return Nothing
+            v = Normalize(v)
+            Dim dl As String = WebBase & "/releases/download/" & Uri.EscapeDataString(tag) & "/"
+            Dim setup As String = "SimpleFirewall-Setup-" & v.ToString(3) & ".exe"
+            Return New UpdateInfo With {
+                .Version = v, .Tag = tag, .PageUrl = WebBase & "/releases/tag/" & Uri.EscapeDataString(tag),
+                .InstallerName = setup, .InstallerUrl = dl & setup,
+                .ZipName = "SimpleFirewall-win-x64.zip", .ZipUrl = dl & "SimpleFirewall-win-x64.zip",
+                .SumsUrl = dl & "SHA256SUMS.txt", .SigUrl = dl & "SHA256SUMS.txt.sig"}
+        End Function
+
+        ''' <summary>The "## x.y.z" part of CHANGELOG.md, or "".</summary>
+        Friend Function ChangelogSection(changelog As String, v As Version) As String
+            If String.IsNullOrEmpty(changelog) Then Return ""
+            Dim lines = changelog.Replace(vbCr, "").Split(ChrW(10))
+            Dim res As New List(Of String)
+            Dim inside As Boolean = False
+            For Each line In lines
+                If line.StartsWith("## ") Then
+                    If inside Then Exit For
+                    Dim lv As Version = Nothing
+                    inside = Version.TryParse(line.Substring(3).Trim().TrimStart("v"c), lv) AndAlso Normalize(lv) = v
+                    Continue For
+                End If
+                If inside Then res.Add(line)
+            Next
+            Return String.Join(vbLf, res).Trim()
+        End Function
+
+        ''' <summary>Newest release from github.com/.../releases/latest (a redirect to its tag), with notes from CHANGELOG.md.</summary>
+        Public Async Function GetLatestFromWebAsync() As Task(Of UpdateInfo)
+            Using resp = Await HttpNoRedirect.GetAsync(WebBase & "/releases/latest")
+                If resp.StatusCode = Net.HttpStatusCode.NotFound Then Return Nothing        ' no releases
+                Dim loc As Uri = resp.Headers.Location
+                If loc Is Nothing Then resp.EnsureSuccessStatusCode() : Throw New HttpRequestException(Tr("GitHub did not say which release is the newest."))
+                Dim locPath As String = loc.AbsolutePath
+                Dim i As Integer = locPath.LastIndexOf("/tag/", StringComparison.Ordinal)
+                If i < 0 Then Return Nothing
+                Dim info As UpdateInfo = WebRelease(Uri.UnescapeDataString(locPath.Substring(i + 5)))
+                If info Is Nothing Then Return Nothing
+                Try
+                    Dim changelogText As String = Await Http.GetStringAsync("https://raw.githubusercontent.com/" & Repo & "/" & Uri.EscapeDataString(info.Tag) & "/CHANGELOG.md")
+                    info.Notes = ChangelogSection(changelogText, info.Version)
+                Catch ex As Exception
+                    Log.Write("Could not read the release notes", ex)
+                End Try
+                Return info
             End Using
         End Function
 
@@ -274,19 +349,14 @@ Namespace SimpleFirewall
         ''' "" when that release lists none (releases before 2.4.2). Throws on network errors.
         ''' </summary>
         Public Async Function GetPublishedExeHashAsync(v As Version) As Task(Of String)
+            ' straight from the release downloads (not the API, so it doesn't count toward GitHub's hourly limit)
             For Each tag In {v.ToString(3), "v" & v.ToString(3)}
-                Using req As New HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" & Repo & "/releases/tags/" & tag)
-                    req.Headers.Accept.ParseAdd("application/vnd.github+json")
-                    Using resp = Await Http.SendAsync(req)
-                        If resp.StatusCode = Net.HttpStatusCode.NotFound Then Continue For
-                        resp.EnsureSuccessStatusCode()
-                        Using doc = JsonDocument.Parse(Await resp.Content.ReadAsStringAsync())
-                            Dim info As UpdateInfo = ParseRelease(doc.RootElement)
-                            If info Is Nothing Then Return ""
-                            Return HashFromSums(Await LoadVerifiedSumsAsync(info), "SimpleFirewall.exe")
-                        End Using
-                    End Using
+                Dim info As UpdateInfo = WebRelease(tag)
+                Using resp = Await Http.GetAsync(info.SumsUrl, HttpCompletionOption.ResponseHeadersRead)
+                    If resp.StatusCode = Net.HttpStatusCode.NotFound Then Continue For     ' no such tag, or a release without checksums
+                    resp.EnsureSuccessStatusCode()
                 End Using
+                Return HashFromSums(Await LoadVerifiedSumsAsync(info), "SimpleFirewall.exe")
             Next
             Return ""
         End Function

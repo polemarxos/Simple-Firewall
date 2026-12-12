@@ -96,5 +96,26 @@ Namespace SimpleFirewall.Tests
             Assert.Equal("", info.ZipUrl)                 ' not on github.com: ignored
             Assert.EndsWith("SHA256SUMS.txt", info.SumsUrl)
         End Sub
+        <Fact>
+        Public Sub WebRelease_BuildsTheReleaseLinks()
+            Dim info = Updater.WebRelease("2.13.1")
+            Assert.Equal(New Version(2, 13, 1, 0), info.Version)
+            Assert.Equal("https://github.com/polemarxos/Simple-Firewall/releases/download/2.13.1/SimpleFirewall-Setup-2.13.1.exe", info.InstallerUrl)
+            Assert.Equal("SimpleFirewall-Setup-2.13.1.exe", info.InstallerName)
+            Assert.EndsWith("/2.13.1/SimpleFirewall-win-x64.zip", info.ZipUrl)
+            Assert.EndsWith("/2.13.1/SHA256SUMS.txt", info.SumsUrl)
+            Assert.EndsWith("/2.13.1/SHA256SUMS.txt.sig", info.SigUrl)
+            Assert.Equal("", info.InstallerSha256)       ' only the signed checksums decide
+            Assert.Null(Updater.WebRelease("latest"))
+        End Sub
+
+        <Fact>
+        Public Sub ChangelogSection_PicksTheVersion()
+            Dim log = "# Changelog" & vbLf & vbLf & "## 2.13.1" & vbLf & vbLf & "- Fix A" & vbLf & "- Fix B" & vbLf & vbLf &
+                      "## 2.13.0" & vbLf & vbLf & "- Older"
+            Assert.Equal("- Fix A" & vbLf & "- Fix B", Updater.ChangelogSection(log, New Version(2, 13, 1, 0)))
+            Assert.Equal("- Older", Updater.ChangelogSection(log, New Version(2, 13, 0, 0)))
+            Assert.Equal("", Updater.ChangelogSection(log, New Version(9, 9, 9, 0)))
+        End Sub
     End Class
 End Namespace

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.1
+
+- Fixed "403 (rate limit exceeded)" when checking for updates. GitHub allows 60 API requests an hour per internet
+  address, shared by every app on the PC and sometimes by other customers of the same provider. When that runs
+  out, the check now uses the normal GitHub release pages, which have no such limit. The startup self-check no
+  longer uses the API at all. Downloads are still only trusted after the signature check
+
 ## 2.13.0
 
 - The tray icon gets a green up arrow when a new version is available. A waiting popup, firewall off and the

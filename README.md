@@ -208,6 +208,10 @@ orange badge appears at the bottom right of the window. It flashes orange and ye
 update is found and again each time you open the window, then stays orange. Click it to see a short list of what
 changed and install.
 
+It asks GitHub's API first. That API allows 60 requests an hour per internet address, and every program on your PC
+(and sometimes other customers of your provider) shares them. If they run out, the app reads the normal release
+page instead, which has no such limit, so you don't get "rate limit exceeded" errors.
+
 - Installed with the setup: the new setup is downloaded and run silently, then the app restarts.
 - Standalone: the new exe replaces the old one after the app closes. If the file is still in use (an antivirus scan,
   for example), it keeps trying for up to a minute, and if it still can't, you're told at the next start.

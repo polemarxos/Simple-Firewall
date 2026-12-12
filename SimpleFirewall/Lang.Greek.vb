@@ -440,7 +440,8 @@ Namespace SimpleFirewall
             {"Found a problem?", "Βρήκατε πρόβλημα;"},
             {"Report it on GitHub", "Αναφέρετέ το στο GitHub"},
             {"Free and open source, MIT license. © 2026 {0}", "Δωρεάν και ανοιχτού κώδικα, άδεια MIT. © 2026 {0}"},
-            {"program already closed", "το πρόγραμμα έχει ήδη κλείσει"}
+            {"program already closed", "το πρόγραμμα έχει ήδη κλείσει"},
+            {"GitHub did not say which release is the newest.", "Το GitHub δεν έδειξε ποια είναι η νεότερη έκδοση."}
         }
     End Module
 End Namespace
