@@ -4,6 +4,7 @@ Imports System.Collections.Concurrent
 Imports System.Collections.Generic
 Imports System.Diagnostics
 Imports System.IO
+Imports System.Linq
 Imports System.Security.Cryptography
 Imports System.Text
 Imports System.Text.Json
@@ -87,6 +88,35 @@ Namespace SimpleFirewall
             Return IsProtectedLocation(programPath, ProtectedRoots())
         End Function
 
+        ''' <summary>
+        ''' Key used to remember a Microsoft-signed app you allowed that runs from a changing folder (for example Visual
+        ''' Studio's BackgroundDownload.exe, which runs from a new Temp folder each time): file name plus the original
+        ''' name stored inside the file, so a renamed file doesn't match. "" when the file can't be remembered.
+        ''' </summary>
+        Public Function RememberKey(programPath As String, tr As TrustResult) As String
+            If tr Is Nothing OrElse Not tr.IsMicrosoft Then Return ""
+            Dim fileName As String = Path.GetFileName(If(programPath, ""))
+            If fileName = "" OrElse IsAbusable(fileName, tr.OriginalName, tr.InternalName) Then Return ""
+            Return fileName.ToLowerInvariant() & "|" & If(tr.OriginalName, "").Trim().ToLowerInvariant()
+        End Function
+
+        ''' <summary>Quick check before the signature is read: could this file be one of the remembered apps?</summary>
+        Public Function MayBeRemembered(programPath As String, remembered As IEnumerable(Of String)) As Boolean
+            If remembered Is Nothing Then Return False
+            Dim prefix As String = Path.GetFileName(If(programPath, "")).ToLowerInvariant() & "|"
+            For Each k In remembered
+                If k IsNot Nothing AndAlso k.StartsWith(prefix, StringComparison.Ordinal) Then Return True
+            Next
+            Return False
+        End Function
+
+        ''' <summary>Valid Microsoft signature and you allowed this app before (any folder).</summary>
+        Public Function IsRemembered(programPath As String, tr As TrustResult, remembered As IEnumerable(Of String)) As Boolean
+            If remembered Is Nothing Then Return False
+            Dim key As String = RememberKey(programPath, tr)
+            Return key <> "" AndAlso remembered.Contains(key)
+        End Function
+
         ''' <summary>True when the file name, its original name or its internal name is one of the abusable tools.</summary>
         Public Function IsAbusable(fileName As String, originalName As String, internalName As String) As Boolean
             For Each n In {fileName, originalName, internalName}
@@ -99,7 +129,7 @@ Namespace SimpleFirewall
             Return False
         End Function
 
-        Private Function ProtectedRoots() As String()
+        Public Function ProtectedRoots() As String()
             Return {Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                     Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                     Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)}

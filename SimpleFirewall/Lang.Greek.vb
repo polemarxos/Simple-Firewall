@@ -418,7 +418,10 @@ Namespace SimpleFirewall
             {"Clear", "Καθαρισμός"},
             {"Block internet access for risky Windows tools", "Αποκλεισμός internet για επικίνδυνα εργαλεία των Windows"},
             {"Exit", "Έξοδος"},
-            {"Unknown", "Άγνωστο"}
+            {"Unknown", "Άγνωστο"},
+            {"Forget remembered apps ({0})", "Διαγραφή αποθηκευμένων εφαρμογών ({0})"},
+            {"Will be forgotten when you press OK", "Θα διαγραφούν όταν πατήσετε OK"},
+            {"Microsoft apps you allowed that run from Temp or AppData:", "Εφαρμογές Microsoft που επιτρέψατε και τρέχουν από Temp ή AppData:"}
         }
     End Module
 End Namespace

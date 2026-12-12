@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.0
+
+- Microsoft apps that run from a new Temp folder each time (like Visual Studio's BackgroundDownload.exe) no longer ask
+  on every run. Allow one with *Always* once and later copies with the same name and a valid Microsoft signature go
+  through. Risky tools are never remembered. Settings -> *Forget remembered apps* clears the list.
+
 ## 2.9.2
 
 - The installer is in Greek on a Greek Windows (English otherwise)

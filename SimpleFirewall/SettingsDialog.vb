@@ -1,3 +1,4 @@
+Imports System.Linq
 Imports System.Diagnostics
 Imports System.Drawing
 Imports System.Windows.Forms
@@ -24,6 +25,7 @@ Namespace SimpleFirewall
         Public AlertOnFirewallChanges As Boolean
         Public AskWhenUnsignedAppChanges As Boolean
         Public SelfHealRules As Boolean
+        Public ForgetRememberedApps As Boolean
 
         Private ReadOnly chkStartup As New CheckBox()
         Private ReadOnly chkRestart As New CheckBox()
@@ -138,6 +140,24 @@ Namespace SimpleFirewall
 
             AddOption(pnl, chkAutoMs, Tr("Auto-allow Microsoft-signed apps"), settings.AutoAllowMicrosoft,
                       Tr("Windows' own programs go online without a popup. Risky tools still ask."), y)
+            Dim remembered As Integer = If(settings.RememberedMicrosoftApps Is Nothing, 0, settings.RememberedMicrosoftApps.Count)
+            If remembered > 0 Then
+                ' Microsoft-signed apps you allowed from a changing folder (e.g. Visual Studio's downloader in Temp)
+                Dim btnForget As New Button() With {.Text = Tr("Forget remembered apps ({0})", remembered),
+                                                   .Location = New Point(42, y - 8), .AutoSize = True,
+                                                   .AutoSizeMode = AutoSizeMode.GrowAndShrink, .MinimumSize = New Size(200, 0)}
+                UiTheme.StyleButton(btnForget, ButtonKind.Neutral)
+                Dim names = settings.RememberedMicrosoftApps.Select(Function(k) k.Split("|"c)(0))
+                Dim tip As New ToolTip()
+                tip.SetToolTip(btnForget, Tr("Microsoft apps you allowed that run from Temp or AppData:") & vbCrLf & String.Join(vbCrLf, names))
+                AddHandler btnForget.Click, Sub()
+                                                ForgetRememberedApps = True
+                                                btnForget.Enabled = False
+                                                btnForget.Text = Tr("Will be forgotten when you press OK")
+                                            End Sub
+                pnl.Controls.Add(btnForget)
+                y += 34
+            End If
 
             ' ----- updates -----
             y += 6

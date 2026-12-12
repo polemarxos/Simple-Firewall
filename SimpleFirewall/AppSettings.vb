@@ -1,3 +1,4 @@
+Imports System.Collections.Generic
 Imports System.IO
 Imports System.Text.Json
 
@@ -25,6 +26,8 @@ Namespace SimpleFirewall
         Public Property AlertOnFirewallChanges As Boolean = True ' alert when other programs change firewall rules/settings
         Public Property AskWhenUnsignedAppChanges As Boolean = True ' allowed unsigned program changed: block and ask
         Public Property SelfHealRules As Boolean = True ' put back our rules when another program deletes or changes them
+        ''' <summary>Microsoft-signed apps you allowed that run from a changing folder (FileTrust.RememberKey).</summary>
+        Public Property RememberedMicrosoftApps As List(Of String) = New List(Of String)()
 
         ''' <summary>User data that is only ever read as data (history, usage numbers, log): %AppData%\SimpleFirewall.</summary>
         Public Shared Function DataFolder() As String
@@ -41,6 +44,7 @@ Namespace SimpleFirewall
 
         Private Shared Sub Normalize(s As AppSettings)
             If s.PopupMode < 1 OrElse s.PopupMode > 2 Then s.PopupMode = 1   ' older versions had an "Off" mode
+            If s.RememberedMicrosoftApps Is Nothing Then s.RememberedMicrosoftApps = New List(Of String)()
         End Sub
 
         Public Shared Function Load() As AppSettings
@@ -59,6 +63,7 @@ Namespace SimpleFirewall
                     Dim old = JsonSerializer.Deserialize(Of AppSettings)(File.ReadAllText(LegacyFilePath()))
                     If old IsNot Nothing Then
                         old.AutoAllowMicrosoft = False
+                        old.RememberedMicrosoftApps = New List(Of String)()
                         old.AutoInstallUpdates = False
                         old.BlockUntilStart = GuardConfig.LockdownEnabled()
                         Normalize(old)

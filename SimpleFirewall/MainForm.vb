@@ -1500,6 +1500,7 @@ Namespace SimpleFirewall
                     _settings.AlertOnFirewallChanges = dlg.AlertOnFirewallChanges
                     _settings.AskWhenUnsignedAppChanges = dlg.AskWhenUnsignedAppChanges
                     _settings.SelfHealRules = dlg.SelfHealRules
+                    If dlg.ForgetRememberedApps Then _settings.RememberedMicrosoftApps.Clear()
                     _exeGuard.AskForUnsigned = _settings.AskWhenUnsignedAppChanges
                     _settings.Save()
 
@@ -1658,8 +1659,10 @@ Namespace SimpleFirewall
             _pending.Add(key)
             UpdateTrayIcon()
 
-            ' Microsoft-signed apps: check the signature in the background first, then allow silently or ask
-            If _settings.AutoAllowMicrosoft AndAlso Not info.Inbound Then
+            ' Microsoft-signed apps (and ones you allowed before from a changing folder): check the signature in the
+            ' background first, then allow silently or ask
+            If Not info.Inbound AndAlso (_settings.AutoAllowMicrosoft OrElse
+                                         FileTrust.MayBeRemembered(info.Path, _settings.RememberedMicrosoftApps)) Then
                 Task.Run(Sub()
                              Dim tr As TrustResult = Nothing
                              Try
@@ -1683,8 +1686,12 @@ Namespace SimpleFirewall
                 UpdateTrayIcon()
                 Return
             End If
-            If FileTrust.CanAutoAllow(info.Path, tr) Then
-                AutoAllow(info)
+            If _settings.AutoAllowMicrosoft AndAlso FileTrust.CanAutoAllow(info.Path, tr) Then
+                AutoAllow(info, False)
+            ElseIf FileTrust.IsRemembered(info.Path, tr, _settings.RememberedMicrosoftApps) Then
+                ' allowed before: this copy runs from another folder (often a new Temp folder each time), so its rule
+                ' expires after a day instead of piling up
+                AutoAllow(info, Not FileTrust.IsProtectedLocation(info.Path, FileTrust.ProtectedRoots()))
             Else
                 QueueForToast(info)
             End If
@@ -1783,6 +1790,9 @@ Namespace SimpleFirewall
                     End If
                 Next
                 _flash = $"{info.DisplayName}: {If(allow, "allowed", "blocked")}{If(d.TimedOut, " (no answer)", "")}"
+                If allow AndAlso Not d.TimedOut AndAlso duration = RuleDuration.Always AndAlso Not info.Inbound Then
+                    RememberMicrosoftApp(info)
+                End If
                 LoadRules()
             Catch ex As Exception
                 Log.Write("Could not create a rule from the toast", ex)
@@ -1790,8 +1800,36 @@ Namespace SimpleFirewall
             End Try
         End Sub
 
+        ''' <summary>
+        ''' You allowed a Microsoft-signed app that runs outside Windows / Program Files (for example a copy in Temp):
+        ''' remember it, so later copies with the same name and a valid Microsoft signature are allowed without asking.
+        ''' </summary>
+        Private Sub RememberMicrosoftApp(info As ConnectionInfo)
+            If FileTrust.IsProtectedLocation(info.Path, FileTrust.ProtectedRoots()) Then Return  ' its normal rule covers it
+            Dim programPath As String = info.Path
+            Task.Run(Sub()
+                         Dim key As String = ""
+                         Try
+                             key = FileTrust.RememberKey(programPath, FileTrust.Verify(programPath))   ' cached after the popup
+                         Catch ex As Exception
+                             Log.Write("Could not check " & programPath, ex)
+                         End Try
+                         If key = "" Then Return
+                         Try
+                             BeginInvoke(Sub()
+                                             If _settings.RememberedMicrosoftApps.Contains(key) Then Return
+                                             _settings.RememberedMicrosoftApps.Add(key)
+                                             _settings.Save()
+                                             Log.Write("Remembered Microsoft-signed app " & key & " (allowed from " & programPath & ")")
+                                         End Sub)
+                         Catch ex As InvalidOperationException
+                         End Try
+                     End Sub)
+        End Sub
+
         ' ---- auto-allow Microsoft-signed apps (outgoing only) ----
-        Private Sub AutoAllow(info As ConnectionInfo)
+        Private Sub AutoAllow(info As ConnectionInfo, temporary As Boolean)
+            Dim expires As DateTime? = If(temporary, DateTime.Now.AddHours(24), CType(Nothing, DateTime?))
             Try
                 If info.Services.Count > 0 Then
                     ' svchost: allow only the services that run in this process
@@ -1808,7 +1846,7 @@ Namespace SimpleFirewall
                             Log.Write("Package rule failed during auto-allow", ex)
                         End Try
                     End If
-                    _fw.AddRule(info.Path, False, True)
+                    _fw.AddRule(info.Path, False, True, expires)
                     _known.Add(ConnectionMonitor.MakeKey(info.Path, False))
                 End If
                 _autoNames.Add(info.DisplayName)

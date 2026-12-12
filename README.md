@@ -47,6 +47,11 @@ automatically (outgoing only). That auto-allow is careful on purpose: it only ap
 and Program Files folders, and tools that malware likes to abuse (PowerShell, cmd, certutil, mshta, rundll32 and
 others) always ask, even when someone renames them.
 
+Some Microsoft programs run from a new Temp folder every time (Visual Studio's BackgroundDownload.exe, for example),
+so they would ask on every run. When you allow one of these with *Always*, Simple Firewall remembers it and lets later
+copies through, as long as they have the same name and a valid Microsoft signature. Their rules expire after a day so
+the list doesn't fill up with old Temp folders. *Forget remembered apps* in Settings clears the list.
+
 *Block risky tools...* (next to *+ Add rule*) blocks internet access for the Windows tools malware likes
 to use: PowerShell, certutil, mshta, regsvr32, rundll32, the script hosts and a few more. It only lists the ones on
 your PC, and tools people use on purpose (curl, ssh, msiexec) start unticked.
