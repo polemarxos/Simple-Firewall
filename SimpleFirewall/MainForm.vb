@@ -39,6 +39,8 @@ Namespace SimpleFirewall
         Private ReadOnly _burstTimer As New System.Windows.Forms.Timer() With {.Interval = 1500}
         Private ReadOnly _autoNames As New List(Of String)
         Private ReadOnly _autoTimer As New System.Windows.Forms.Timer() With {.Interval = 4000}
+        Private ReadOnly _updateFlash As New System.Windows.Forms.Timer() With {.Interval = 500}
+        Private _updateFlashTicks As Integer
 
         ' strict mode state
         Private _strictActive As Boolean
@@ -189,9 +191,16 @@ Namespace SimpleFirewall
             ' ---------- Status bar ----------
             Dim ss As New StatusStrip() With {.SizingGrip = False}
             lblCount.Text = ""
-            lblUpdate.IsLink = True
+            ' update notice: a bold orange badge that flashes for a few seconds, so it can't be missed
             lblUpdate.Visible = False
+            lblUpdate.Font = New Font("Segoe UI Semibold", 9.0F)
+            lblUpdate.Padding = New Padding(8, 0, 8, 0)
+            lblUpdate.Margin = New Padding(4, 2, 4, 2)
             AddHandler lblUpdate.Click, AddressOf OnUpdateLabelClick
+            AddHandler lblUpdate.MouseEnter, Sub() ss.Cursor = Cursors.Hand
+            AddHandler lblUpdate.MouseLeave, Sub() ss.Cursor = Cursors.Default
+            AddHandler _updateFlash.Tick, AddressOf OnUpdateFlash
+            StyleUpdateLabel(True)
             ss.Items.AddRange({lblCount, New ToolStripStatusLabel() With {.Spring = True}, lblUpdate, lblModeStatus})
 
             ' ---------- Nav ----------
@@ -431,6 +440,35 @@ Namespace SimpleFirewall
             Show()
             WindowState = FormWindowState.Normal
             Activate()
+            StartUpdateFlash()
+        End Sub
+
+        ' ---- update badge in the status bar ----
+        Private Sub StyleUpdateLabel(bright As Boolean)
+            If bright Then
+                lblUpdate.BackColor = Color.FromArgb(232, 89, 12)     ' orange, white text
+                lblUpdate.ForeColor = Color.White
+            Else
+                lblUpdate.BackColor = Color.FromArgb(255, 196, 0)     ' yellow, black text
+                lblUpdate.ForeColor = Color.Black
+            End If
+        End Sub
+
+        ''' <summary>Flashes the update badge for about 15 seconds (when found and each time the window is opened), then it stays orange.</summary>
+        Private Sub StartUpdateFlash()
+            If Not lblUpdate.Visible Then Return
+            _updateFlashTicks = 0
+            _updateFlash.Start()
+        End Sub
+
+        Private Sub OnUpdateFlash(sender As Object, e As EventArgs)
+            _updateFlashTicks += 1
+            If _updateFlashTicks >= 30 OrElse Not lblUpdate.Visible OrElse Not Visible Then
+                _updateFlash.Stop()
+                StyleUpdateLabel(True)
+                Return
+            End If
+            StyleUpdateLabel(_updateFlashTicks Mod 2 = 0)
         End Sub
 
         Private Sub ShowPage(index As Integer)
@@ -446,6 +484,7 @@ Namespace SimpleFirewall
             UiTheme.ApplyMenu(lv.ContextMenuStrip)
             UiTheme.ApplyMenu(_tray.ContextMenuStrip)
             _connections.ApplyMenuTheme()
+            If Not _updateFlash.Enabled Then StyleUpdateLabel(True)   ' the theme resets status bar colors
             lv.Invalidate()
         End Sub
 
@@ -2046,7 +2085,9 @@ Namespace SimpleFirewall
 
                 _update = info
                 lblUpdate.Text = Tr("Update available: v{0} - click to install", info.Version.ToString(3))
+                Dim wasVisible As Boolean = lblUpdate.Visible
                 lblUpdate.Visible = True
+                If Not wasVisible Then StartUpdateFlash()
                 If _settings.LastNotifiedVersion <> info.Version.ToString() Then
                     _settings.LastNotifiedVersion = info.Version.ToString()
                     _settings.Save()

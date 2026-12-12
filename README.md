@@ -187,8 +187,10 @@ build it yourself, or check the download as described in [Security notes](#secur
 ## Updates
 
 The app checks this repository's [releases](https://github.com/polemarxos/Simple-Firewall/releases) 20 seconds after
-it starts and then every 6 hours. You can also check from Settings or the tray menu. When there's a new version, a
-link appears in the status bar and the update window shows a short list of what changed.
+it starts and then every 6 hours. You can also check from Settings or the tray menu. When there's a new version, an
+orange badge appears at the bottom right of the window. It flashes orange and yellow for about 15 seconds when the
+update is found and again each time you open the window, then stays orange. Click it to see a short list of what
+changed and install.
 
 - Installed with the setup: the new setup is downloaded and run silently, then the app restarts.
 - Standalone: the new exe replaces the old one after the app closes. If the file is still in use (an antivirus scan,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.1
+
+- The "update available" notice in the status bar was hard to see on the dark theme. It's now an orange badge that
+  flashes for about 15 seconds when an update is found and each time you open the window.
+
 ## 2.10.0
 
 - Microsoft apps that run from a new Temp folder each time (like Visual Studio's BackgroundDownload.exe) no longer ask
