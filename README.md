@@ -318,7 +318,7 @@ SimpleFirewall/          the app (VB.NET, WinForms)
   RiskyTools.vb            the list of risky Windows tools
   MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   the windows
 tests/                   automated tests, run on every build
-installer/               Inno Setup script
+installer/               Inno Setup script (English and Greek; Greek.isl from Inno Setup's translations)
 tools/make_icons.py      draws the app and tray icons: python tools/make_icons.py SimpleFirewall (needs cairocffi and Pillow)
 tools/NewSigningKey.cs   creates the release signing key
 docs/                    icon and screenshots used here

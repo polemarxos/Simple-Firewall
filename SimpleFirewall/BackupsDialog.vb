@@ -61,7 +61,7 @@ Namespace SimpleFirewall
             Dim btnNow As New Button() With {.Text = Tr("Back up now"), .Width = 120, .Location = New Point(20, 452), .Anchor = AnchorStyles.Bottom Or AnchorStyles.Left}
             UiTheme.StyleButton(btnNow, ButtonKind.Neutral)
             AddHandler btnNow.Click, AddressOf OnBackupNow
-            Dim btnFolder As New Button() With {.Text = Tr("Open folder"), .Width = 110, .Location = New Point(150, 452), .Anchor = AnchorStyles.Bottom Or AnchorStyles.Left}
+            Dim btnFolder As New Button() With {.Text = Tr("Open folder"), .Width = 130, .Location = New Point(150, 452), .Anchor = AnchorStyles.Bottom Or AnchorStyles.Left}
             UiTheme.StyleButton(btnFolder, ButtonKind.Neutral)
             AddHandler btnFolder.Click, AddressOf OnOpenFolder
 

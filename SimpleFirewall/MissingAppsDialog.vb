@@ -46,7 +46,7 @@ Namespace SimpleFirewall
             lv.Columns.Add(Tr("Application"), 220)
             lv.Columns.Add(Tr("Path"), 400)
             lv.Columns.Add(Tr("Direction"), 80)
-            lv.Columns.Add("Action", 60)
+            lv.Columns.Add(Tr("Action"), 60)
             lv.Columns.Add(Tr("Created by"), 90)
             For Each r In rules
                 Dim item As New ListViewItem(r.DisplayName) With {.Tag = r, .Checked = True}

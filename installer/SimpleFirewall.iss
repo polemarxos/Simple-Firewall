@@ -1,4 +1,4 @@
-; Inno Setup script for Simple Firewall (works with Inno Setup 6 and 7)
+﻿; Inno Setup script for Simple Firewall (works with Inno Setup 6 and 7)
 ; Build with build-installer.bat (publishes the app into ..\publish first), or open this file in Inno Setup.
 
 #define AppName "Simple Firewall"
@@ -31,10 +31,31 @@ SetupArchitecture=x64
 #endif
 ; the app holds this mutex while it is running; Setup asks you to close it first
 AppMutex=SimpleFirewall_SingleInstance
+; the setup speaks Greek on a Greek Windows, English otherwise (the language list only shows when neither fits)
+ShowLanguageDialog=auto
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+; Greek.isl: Inno Setup's Greek translation (jrsoftware/issrc, Files/Languages/Unofficial)
+Name: "greek"; MessagesFile: "Greek.isl"
+
+[CustomMessages]
+english.StartupTask=Start Simple Firewall when I sign in to Windows
+english.StartupGroup=Startup:
+english.DesktopIcon=Create a &desktop shortcut
+english.ShortcutsGroup=Shortcuts:
+english.LaunchApp=Launch {#AppName}
+greek.StartupTask=Εκκίνηση του Simple Firewall με τη σύνδεση στα Windows
+greek.StartupGroup=Εκκίνηση:
+greek.DesktopIcon=Δημιουργία συντόμευσης στην &επιφάνεια εργασίας
+greek.ShortcutsGroup=Συντομεύσεις:
+greek.LaunchApp=Εκκίνηση του {#AppName}
+english.DeleteRules=Also delete all firewall rules that Simple Firewall created?
+greek.DeleteRules=Να διαγραφούν και όλοι οι κανόνες τείχους προστασίας που δημιούργησε το Simple Firewall;
 
 [Tasks]
-Name: "startup"; Description: "Start Simple Firewall when I sign in to Windows"; GroupDescription: "Startup:"
-Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+Name: "startup"; Description: "{cm:StartupTask}"; GroupDescription: "{cm:StartupGroup}"
+Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:ShortcutsGroup}"; Flags: unchecked
 
 [Files]
 Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -47,7 +68,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 ; Windows caches program icons (Start menu, notifications); refresh it so a new icon shows up after an update
 Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden nowait skipifdoesntexist
 Filename: "{app}\{#AppExe}"; Parameters: "--enable-startup"; Flags: shellexec runhidden waituntilterminated; Tasks: startup
-Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall shellexec skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall shellexec skipifsilent
 ; started by the in-app updater (it passes /UPDATE=1): bring the new version back up in the tray
 Filename: "{app}\{#AppExe}"; Parameters: "--tray"; Flags: nowait shellexec; Check: IsUpdateRun
 
@@ -81,7 +102,7 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
-    if MsgBox('Also delete all firewall rules that Simple Firewall created?', mbConfirmation, MB_YESNO) = IDYES then
+    if MsgBox(CustomMessage('DeleteRules'), mbConfirmation, MB_YESNO) = IDYES then
       Exec(ExpandConstant('{app}\{#AppExe}'), '--remove-rules', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
 end;

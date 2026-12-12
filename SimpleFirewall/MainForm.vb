@@ -416,7 +416,7 @@ Namespace SimpleFirewall
             menu.Items.Add(_trayPanicItem)
             menu.Items.Add(New ToolStripSeparator())
             menu.Items.Add(Tr("Check for updates"), Nothing, Sub() CheckForUpdates(True))
-            menu.Items.Add("Exit", Nothing, Sub()
+            menu.Items.Add(Tr("Exit"), Nothing, Sub()
                                                 _exiting = True
                                                 Close()
                                             End Sub)
@@ -767,30 +767,31 @@ Namespace SimpleFirewall
 
         ' The watchdog restarted us: something ended the app without Exit (Task Manager, taskkill, a crash). Say so.
         Private Sub ShowWatchdogNotice()
-            Dim note As String = GuardConfig.RestartedMarker()
             Try
                 IO.File.Delete(GuardConfig.CleanExitMarker())       ' we are running again: a later disappearance is not on purpose
             Catch
             End Try
-            Dim times As String()
-            Try
-                If Not IO.File.Exists(note) Then Return
-                times = IO.File.ReadAllLines(note).Where(Function(l) l.Trim() <> "").ToArray()
-                IO.File.Delete(note)
-            Catch ex As Exception
-                Log.Write("Could not read the watchdog note", ex)
-                Return
-            End Try
-            If times.Length = 0 Then Return
-            Dim last As DateTime
-            Dim whenText As String = If(DateTime.TryParse(times.Last(), Nothing, Globalization.DateTimeStyles.RoundtripKind, last),
-                                        Tr("{0:HH:mm} on {0:d MMM}", last), Tr("a moment ago"))
-            Dim more As String = If(times.Length > 1, Tr(" (this happened {0} times)", times.Length), "")
-            Log.Write($"SECURITY ALERT: Simple Firewall was closed without Exit and restarted by the guard{more}")
-            Dim t As New System.Windows.Forms.Timer() With {.Interval = 3000}
+            ' the guard writes its note right after starting us, so look a few seconds later
+            Dim t As New System.Windows.Forms.Timer() With {.Interval = 5000}
             AddHandler t.Tick, Sub()
                                    t.Stop()
                                    t.Dispose()
+                                   Dim times As String()
+                                   Try
+                                       Dim note As String = GuardConfig.RestartedMarker()
+                                       If Not IO.File.Exists(note) Then Return
+                                       times = IO.File.ReadAllLines(note).Where(Function(l) l.Trim() <> "").ToArray()
+                                       IO.File.Delete(note)
+                                   Catch ex As Exception
+                                       Log.Write("Could not read the watchdog note", ex)
+                                       Return
+                                   End Try
+                                   If times.Length = 0 Then Return
+                                   Dim last As DateTime
+                                   Dim whenText As String = If(DateTime.TryParse(times.Last(), Nothing, Globalization.DateTimeStyles.RoundtripKind, last),
+                                                               Tr("{0:HH:mm} on {0:d MMM}", last), Tr("a moment ago"))
+                                   Dim more As String = If(times.Length > 1, Tr(" (this happened {0} times)", times.Length), "")
+                                   Log.Write($"SECURITY ALERT: Simple Firewall was closed without Exit and restarted by the guard{more}")
                                    ShowProblem(Tr("Simple Firewall was closed by another program (or crashed) at {0} and was started again{1}.", whenText, more) &
                                                vbCrLf & vbCrLf & Tr("If you didn't close it yourself, something on this PC tried to stop your firewall."))
                                End Sub
@@ -934,7 +935,7 @@ Namespace SimpleFirewall
                 btnFwToggle.Text = If(isOn, Tr("Turn off"), Tr("Turn on"))
                 If _trayFirewallItem IsNot Nothing Then _trayFirewallItem.Text = If(isOn, Tr("Turn firewall off"), Tr("Turn firewall on"))
             Catch
-                pillStatus.Text = "Unknown"
+                pillStatus.Text = Tr("Unknown")
                 pillStatus.PillColor = Color.Gray
             End Try
             UpdateTrayIcon()

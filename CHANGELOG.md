@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.2
+
+- The installer is in Greek on a Greek Windows (English otherwise)
+- Fixed: after a power cut or a crash, signing in could show a false "closed by another program" warning, because
+  the restart guard raced the normal sign-in start. It now waits a minute after sign-in.
+- Fixed: the restart guard could report a restart that didn't happen (for example when the sign-in task was missing)
+- Greek: the last English texts translated (Add rule window, Connections tab, durations, tray Exit), and buttons
+  widened or texts shortened where Greek didn't fit
+
 ## 2.9.1
 
 - While *Block all internet now* is on, the tray shows a red version of the icon

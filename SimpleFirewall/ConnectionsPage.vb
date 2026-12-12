@@ -96,9 +96,9 @@ Namespace SimpleFirewall
             lv.Columns.Add(Tr("Direction"), 100)
             lv.Columns.Add(Tr("Protocol"), 80)
             lv.Columns.Add(Tr("Remote host"), 300)
-            lv.Columns.Add("Address", 150)
+            lv.Columns.Add(Tr("Address"), 150)
             lv.Columns.Add(Tr("Port"), 70)
-            lv.Columns.Add("Result", 100)
+            lv.Columns.Add(Tr("Result"), 100)
             AddHandler lv.RetrieveVirtualItem, AddressOf OnRetrieve
             AddHandler lv.DrawColumnHeader, Sub(s, e) ListPainter.DrawHeader(e, -1, True)
             AddHandler lv.DrawItem, Sub(s, e)
@@ -151,16 +151,16 @@ Namespace SimpleFirewall
                 .Dock = DockStyle.Right, .AutoSize = True, .WrapContents = False,
                 .Padding = New Padding(0, 11, 20, 0)
             }
-            btnPause.Text = "Pause"
+            btnPause.Text = Tr("Pause")
             btnPause.Width = 84
             UiTheme.StyleButton(btnPause, ButtonKind.Neutral)
             AddHandler btnPause.Click, AddressOf OnPause
             btnExport.Text = Tr("Export CSV")
-            btnExport.Width = 100
+            btnExport.Width = 116
             UiTheme.StyleButton(btnExport, ButtonKind.Neutral)
             AddHandler btnExport.Click, AddressOf OnExport
-            btnClear.Text = "Clear"
-            btnClear.Width = 80
+            btnClear.Text = Tr("Clear")
+            btnClear.Width = 104
             UiTheme.StyleButton(btnClear, ButtonKind.DangerOutline)
             AddHandler btnClear.Click, AddressOf OnClear
             btnMonitor.Text = Tr("Recording: Off")
@@ -346,7 +346,7 @@ Namespace SimpleFirewall
 
         Private Sub OnPause(sender As Object, e As EventArgs)
             _paused = Not _paused
-            btnPause.Text = If(_paused, "Resume", "Pause")
+            btnPause.Text = If(_paused, Tr("Resume"), Tr("Pause"))
             If Not _paused Then RebuildView()
         End Sub
 

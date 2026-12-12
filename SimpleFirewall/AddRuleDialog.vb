@@ -49,11 +49,11 @@ Namespace SimpleFirewall
             StartPosition = FormStartPosition.CenterParent
             ClientSize = New Size(560, 410)
 
-            Dim lblTitle As New Label() With {.Text = "Add rule", .Font = New Font("Segoe UI Semibold", 13.0F), .AutoSize = True, .Location = New Point(20, 16)}
+            Dim lblTitle As New Label() With {.Text = Tr("Add rule"), .Font = New Font("Segoe UI Semibold", 13.0F), .AutoSize = True, .Location = New Point(20, 16)}
             Dim lblSub As New Label() With {.Text = Tr("Choose what the rule applies to and whether it may connect."), .Tag = "muted", .AutoSize = True, .Location = New Point(22, 46)}
 
             ' ----- target type -----
-            rbProgram.Text = "Program (.exe)"
+            rbProgram.Text = Tr("Program (.exe)")
             rbProgram.AutoSize = True
             rbProgram.Location = New Point(22, 84)
             rbProgram.Checked = True
@@ -106,25 +106,25 @@ Namespace SimpleFirewall
             cboDirection.Location = New Point(22, 212)
             cboDirection.Width = 240
 
-            Dim lblAct As New Label() With {.Text = "Action", .AutoSize = True, .Location = New Point(300, 190), .Font = New Font("Segoe UI Semibold", 9.0F)}
-            rbAllow.Text = "Allow"
+            Dim lblAct As New Label() With {.Text = Tr("Action"), .AutoSize = True, .Location = New Point(300, 190), .Font = New Font("Segoe UI Semibold", 9.0F)}
+            rbAllow.Text = Tr("Allow")
             rbAllow.Tag = "allow"
             rbAllow.AutoSize = True
             rbAllow.Location = New Point(302, 214)
-            rbBlock.Text = "Block"
+            rbBlock.Text = Tr("Block")
             rbBlock.Tag = "block"
             rbBlock.AutoSize = True
             rbBlock.Location = New Point(390, 214)
             rbBlock.Checked = True
 
-            Dim lblDur As New Label() With {.Text = "Duration", .AutoSize = True, .Location = New Point(22, 260), .Font = New Font("Segoe UI Semibold", 9.0F)}
+            Dim lblDur As New Label() With {.Text = Tr("Duration"), .AutoSize = True, .Location = New Point(22, 260), .Font = New Font("Segoe UI Semibold", 9.0F)}
             cboDuration.DropDownStyle = ComboBoxStyle.DropDownList
-            cboDuration.Items.AddRange(DurationHelper.Labels)
+            cboDuration.Items.AddRange(DurationHelper.Labels.Select(Function(l) CObj(Tr(l))).ToArray())
             cboDuration.SelectedIndex = 0
             cboDuration.Location = New Point(22, 282)
             cboDuration.Width = 240
 
-            Dim btnOk As New Button() With {.Text = Tr("Add rule"), .Location = New Point(340, 352), .Width = 100}
+            Dim btnOk As New Button() With {.Text = Tr("Add rule"), .Location = New Point(304, 352), .Width = 136}
             UiTheme.StyleButton(btnOk, ButtonKind.Primary)
             Dim btnCancel As New Button() With {.Text = Tr("Cancel"), .Location = New Point(448, 352), .Width = 92}
             UiTheme.StyleButton(btnCancel, ButtonKind.Neutral)

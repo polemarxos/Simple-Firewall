@@ -107,6 +107,8 @@ Namespace SimpleFirewall
         Private ReadOnly _restarts As New List(Of DateTime)
         Private _lastRestart As DateTime = DateTime.MinValue
         Private _gaveUpLogged As Boolean
+        Private _signedInSince As DateTime = DateTime.MinValue   ' when the user's desktop (explorer) appeared
+        Private Const SignInGraceSeconds As Integer = 60          ' the sign-in task starts the app itself; don't race it
 
         Public Sub New()
             ServiceName = GuardConfig.ServiceName
@@ -220,9 +222,17 @@ Namespace SimpleFirewall
                 Return
             End If
             If (DateTime.Now - _lastRestart).TotalSeconds < 20 Then Return        ' the last restart may still be starting up
+            If Process.GetProcessesByName("explorer").Length = 0 Then             ' nobody signed in, or signing out
+                _signedInSince = DateTime.MinValue
+                _goneSince = DateTime.MinValue
+                Return
+            End If
+            ' just signed in (e.g. after a power cut, when there was no clean exit): the sign-in task is about to start
+            ' the app itself - give it time, so it isn't reported as "closed by another program"
+            If _signedInSince = DateTime.MinValue Then _signedInSince = DateTime.Now
+            If (DateTime.Now - _signedInSince).TotalSeconds < SignInGraceSeconds Then Return
             If _goneSince = DateTime.MinValue Then _goneSince = DateTime.Now
             If (DateTime.Now - _goneSince).TotalSeconds < 1 Then Return           ' gone for at least a second
-            If Process.GetProcessesByName("explorer").Length = 0 Then Return      ' nobody signed in, or signing out
 
             Dim now As DateTime = DateTime.Now
             _restarts.RemoveAll(Function(t) now - t > RestartWindow)
@@ -235,17 +245,21 @@ Namespace SimpleFirewall
             End If
             _gaveUpLogged = False
 
-            Try
-                File.AppendAllText(GuardConfig.RestartedMarker(), now.ToString("o") & Environment.NewLine)
-            Catch ex As Exception
-                Log.Write("Guard: could not write the restart note", ex)
-            End Try
             Dim psi As New ProcessStartInfo(SysPaths.System32("schtasks.exe"), $"/Run /TN ""{GuardConfig.StartupTaskName}""") With {
                 .CreateNoWindow = True, .UseShellExecute = False}
+            Dim started As Boolean
             Using p As Process = Process.Start(psi)
-                p.WaitForExit(15000)
-                Log.Write($"Guard: Simple Firewall was closed without Exit - restarted it (schtasks exit code {If(p.HasExited, p.ExitCode.ToString(), "?")})")
+                started = p.WaitForExit(15000) AndAlso p.ExitCode = 0
+                Log.Write($"Guard: Simple Firewall was closed without Exit - {If(started, "restarted it", "could not restart it (sign-in task missing?)")}")
             End Using
+            ' the app shows this note at its next start: only when it really was restarted
+            If started Then
+                Try
+                    File.AppendAllText(GuardConfig.RestartedMarker(), now.ToString("o") & Environment.NewLine)
+                Catch ex As Exception
+                    Log.Write("Guard: could not write the restart note", ex)
+                End Try
+            End If
             _restarts.Add(now)
             _lastRestart = now
             _goneSince = DateTime.MinValue

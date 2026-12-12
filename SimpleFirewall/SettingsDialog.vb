@@ -66,7 +66,7 @@ Namespace SimpleFirewall
             UiTheme.StyleButton(btnOk, ButtonKind.Primary)
             Dim btnCancel As New Button() With {.Text = Tr("Cancel"), .Location = New Point(496, 13), .Width = 100}
             UiTheme.StyleButton(btnCancel, ButtonKind.Neutral)
-            Dim btnLog As New Button() With {.Text = Tr("Open log folder"), .Location = New Point(20, 13), .Width = 140}
+            Dim btnLog As New Button() With {.Text = Tr("Open log folder"), .Location = New Point(20, 13), .Width = 160}
             UiTheme.StyleButton(btnLog, ButtonKind.Neutral)
             AddHandler btnLog.Click, Sub()
                                          Try
@@ -170,11 +170,11 @@ Namespace SimpleFirewall
             Dim lblWarn As New Label() With {
                 .Text = Tr("If the app can't start, you'll have no internet. To fix it, start Simple Firewall, or run as administrator:") &
                         vbCrLf & Tr("netsh advfirewall firewall delete rule name=""VBFW Lockdown (Outbound)"""),
-                .Tag = "warn", .Location = New Point(42, y - 4), .Size = New Size(540, 52),
+                .Tag = "warn", .Location = New Point(42, y - 4), .Size = New Size(540, 58),
                 .Padding = New Padding(8, 6, 8, 6), .Font = New Font("Segoe UI", 8.5F)
             }
             pnl.Controls.Add(lblWarn)
-            y += 60
+            y += 66
 
             AddOption(pnl, chkAlerts, Tr("Alert me when other programs change the firewall"), settings.AlertOnFirewallChanges,
                       Tr("Warns you if something turns the firewall off or edits its rules."), y)

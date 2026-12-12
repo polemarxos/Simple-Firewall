@@ -2,8 +2,8 @@ Imports System.Collections.Generic
 
 Namespace SimpleFirewall
 
-    ' Greek texts, keyed by the English text in the code (Lang.Tr). Generated from the app's texts; a missing entry
-    ' simply shows in English. Keep {0}, {1} placeholders as they are.
+    ' Greek texts, keyed by the English text in the code (Lang.Tr). A missing entry simply shows in English.
+    ' Keep {0}, {1} placeholders as they are.
     Partial Public Module Lang
         Private ReadOnly Greek As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
             {"Add application rule", "Προσθήκη κανόνα εφαρμογής"},
@@ -165,7 +165,7 @@ Namespace SimpleFirewall
             {"Simple Firewall stopped allowing that file. Check the folder, scan your PC, and reinstall Simple Firewall from GitHub.", "Το Simple Firewall σταμάτησε να επιτρέπει αυτό το αρχείο. Ελέγξτε τον φάκελο, σαρώστε τον υπολογιστή και εγκαταστήστε ξανά το Simple Firewall από το GitHub."},
             {"{0} changed ({1}) - blocked until you allow it", "Το {0} άλλαξε ({1}) - αποκλείεται μέχρι να το επιτρέψετε"},
             {"Blocked: this file {0}. Allow the new file?", "Αποκλείστηκε: αυτό το αρχείο {0}. Να επιτραπεί το νέο αρχείο;"},
-            {"Internet BLOCKED", "Internet ΑΠΟΚΛΕΙΣΜΕΝΟ"},
+            {"Internet BLOCKED", "Internet ΚΛΕΙΣΤΟ"},
             {"Firewall ON", "Τείχος ΕΝΕΡΓΟ"},
             {"Firewall OFF", "Τείχος ΑΝΕΝΕΡΓΟ"},
             {"Turn off", "Απενεργοποίηση"},
@@ -308,7 +308,7 @@ Namespace SimpleFirewall
             {"Start Simple Firewall when I sign in to Windows", "Εκκίνηση του Simple Firewall με τη σύνδεση στα Windows"},
             {"Starts in the tray, without a UAC prompt.", "Ξεκινά στην περιοχή ειδοποιήσεων, χωρίς ερώτηση UAC."},
             {"Restart Simple Firewall if something else closes it", "Επανεκκίνηση του Simple Firewall αν το κλείσει κάτι άλλο"},
-            {"If Task Manager or another program ends it, it starts again and tells you.", "Αν το τερματίσει η Διαχείριση εργασιών ή άλλο πρόγραμμα, ξεκινά ξανά και σας ενημερώνει."},
+            {"If Task Manager or another program ends it, it starts again and tells you.", "Αν το τερματίσει άλλο πρόγραμμα, ξεκινά ξανά και σας ενημερώνει."},
             {"Theme", "Θέμα"},
             {"Follow Windows", "Όπως τα Windows"},
             {"Light", "Ανοιχτό"},
@@ -327,7 +327,7 @@ Namespace SimpleFirewall
             {"After 2 minutes", "Μετά από 2 λεπτά"},
             {"Ask me again later", "Ερώτηση ξανά αργότερα"},
             {"Auto-allow Microsoft-signed apps", "Αυτόματα να επιτρέπονται εφαρμογές με υπογραφή Microsoft"},
-            {"Windows' own programs go online without a popup. Risky tools still ask.", "Τα προγράμματα των Windows συνδέονται χωρίς ειδοποίηση. Τα επικίνδυνα εργαλεία ρωτούν πάντα."},
+            {"Windows' own programs go online without a popup. Risky tools still ask.", "Τα προγράμματα των Windows συνδέονται χωρίς ερώτηση. Τα επικίνδυνα ρωτούν."},
             {"Check for updates automatically", "Αυτόματος έλεγχος για ενημερώσεις"},
             {"Checks GitHub when the app starts and every few hours.", "Ελέγχει το GitHub κατά την εκκίνηση και κάθε λίγες ώρες."},
             {"Install updates automatically, without asking", "Αυτόματη εγκατάσταση ενημερώσεων, χωρίς ερώτηση"},
@@ -337,7 +337,7 @@ Namespace SimpleFirewall
             {"Protection", "Προστασία"},
             {"Lockdown: block all traffic while Simple Firewall isn't running", "Κλείδωμα: αποκλεισμός κάθε κίνησης όσο δεν τρέχει το Simple Firewall"},
             {"Covers startup, crashes and shutdown. Needs Start with Windows.", "Καλύπτει εκκίνηση, κολλήματα και τερματισμό. Χρειάζεται την εκκίνηση με τα Windows."},
-            {"If the app can't start, you'll have no internet. To fix it, start Simple Firewall, or run as administrator:", "Αν η εφαρμογή δεν μπορεί να ξεκινήσει, δεν θα έχετε internet. Για επιδιόρθωση, ξεκινήστε το Simple Firewall ή τρέξτε ως διαχειριστής:"},
+            {"If the app can't start, you'll have no internet. To fix it, start Simple Firewall, or run as administrator:", "Αν η εφαρμογή δεν ξεκινά, δεν θα έχετε internet. Λύση: ξεκινήστε την ή τρέξτε ως διαχειριστής:"},
             {"Alert me when other programs change the firewall", "Ειδοποίηση όταν άλλα προγράμματα αλλάζουν το τείχος"},
             {"Warns you if something turns the firewall off or edits its rules.", "Σας ειδοποιεί αν κάτι απενεργοποιήσει το τείχος ή αλλάξει τους κανόνες του."},
             {"Undo rule changes made by other programs", "Αναίρεση αλλαγών κανόνων από άλλα προγράμματα"},
@@ -370,12 +370,12 @@ Namespace SimpleFirewall
             {"SHA-256: ", "SHA-256: "},
             {"SHA-256: (not available)", "SHA-256: (δεν υπάρχει)"},
             {"Block all", "Αποκλεισμός όλων"},
-            {"Allow all", "Να επιτρέπονται όλα"},
+            {"Allow all", "Επιτρέπονται όλα"},
             {"Connection request", "Αίτημα σύνδεσης"},
             {"{0} connection requests", "{0} αιτήματα σύνδεσης"},
-            {"No answer: blocking for 1 hour in {0}s", "Χωρίς απάντηση: αποκλεισμός για 1 ώρα σε {0}δ"},
-            {"No answer: allowing for 1 hour in {0}s", "Χωρίς απάντηση: επιτρέπεται για 1 ώρα σε {0}δ"},
-            {"No answer: asking again later in {0}s", "Χωρίς απάντηση: νέα ερώτηση αργότερα σε {0}δ"},
+            {"No answer: blocking for 1 hour in {0}s", "Αποκλεισμός για 1 ώρα σε {0}δ"},
+            {"No answer: allowing for 1 hour in {0}s", "Επιτρέπεται για 1 ώρα σε {0}δ"},
+            {"No answer: asking again later in {0}s", "Νέα ερώτηση αργότερα σε {0}δ"},
             {"Paused while the pointer is over this window", "Σε παύση όσο ο δείκτης είναι πάνω στο παράθυρο"},
             {"This release has no signed checksums, so it is not trusted.", "Αυτή η έκδοση δεν έχει υπογεγραμμένα checksums, οπότε δεν θεωρείται αξιόπιστη."},
             {"This release is not signed with the Simple Firewall signing key, so it is not trusted.", "Αυτή η έκδοση δεν είναι υπογεγραμμένη με το κλειδί του Simple Firewall, οπότε δεν θεωρείται αξιόπιστη."},
@@ -401,7 +401,24 @@ Namespace SimpleFirewall
             {"  -  traffic per day", "  -  κίνηση ανά ημέρα"},
             {"Delete all recorded data usage?", "Διαγραφή όλων των καταγεγραμμένων δεδομένων χρήσης;"},
             {"Clear data usage", "Διαγραφή χρήσης δεδομένων"},
-            {"No traffic recorded yet", "Δεν έχει καταγραφεί κίνηση ακόμη"}
+            {"No traffic recorded yet", "Δεν έχει καταγραφεί κίνηση ακόμη"},
+            {"Program (.exe)", "Πρόγραμμα (.exe)"},
+            {"Action", "Ενέργεια"},
+            {"Duration", "Διάρκεια"},
+            {"Always", "Πάντα"},
+            {"For 15 minutes", "Για 15 λεπτά"},
+            {"For 1 hour", "Για 1 ώρα"},
+            {"For 24 hours", "Για 24 ώρες"},
+            {"Until Simple Firewall closes", "Μέχρι να κλείσει το Simple Firewall"},
+            {"Copy", "Αντιγραφή"},
+            {"Address", "Διεύθυνση"},
+            {"Result", "Αποτέλεσμα"},
+            {"Pause", "Παύση"},
+            {"Resume", "Συνέχεια"},
+            {"Clear", "Καθαρισμός"},
+            {"Block internet access for risky Windows tools", "Αποκλεισμός internet για επικίνδυνα εργαλεία των Windows"},
+            {"Exit", "Έξοδος"},
+            {"Unknown", "Άγνωστο"}
         }
     End Module
 End Namespace

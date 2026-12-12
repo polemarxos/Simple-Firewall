@@ -29,7 +29,7 @@ Namespace SimpleFirewall
             ClientSize = New Size(900, 540)
             MinimumSize = New Size(700, 400)
 
-            Dim lblTitle As New Label() With {.Text = "Block internet access for risky Windows tools", .Font = New Font("Segoe UI Semibold", 13.0F),
+            Dim lblTitle As New Label() With {.Text = Tr("Block internet access for risky Windows tools"), .Font = New Font("Segoe UI Semibold", 13.0F),
                                               .AutoSize = True, .Location = New Point(20, 14)}
             Dim lblSub As New Label() With {
                 .Text = Tr("These tools come with Windows and are signed by Microsoft, which is why malware likes to use them to download") & vbCrLf &

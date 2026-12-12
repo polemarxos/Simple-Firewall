@@ -80,17 +80,18 @@ Namespace SimpleFirewall
             lblName.Text = info.DisplayName & If(info.IsStorePackage, Tr("  (Store app)"), "")
             lblName.Font = New Font("Segoe UI Semibold", 10.5F)
             lblName.Location = New Point(P(60), P(10))
-            lblName.Size = New Size(rowWidth - P(60) - P(190), P(24))
+            Dim bw As Integer = P(If(Lang.IsGreek, 96, 84))          ' Greek button texts are longer
+            lblName.Size = New Size(rowWidth - P(60) - bw * 2 - P(22), P(24))
             lblName.AutoEllipsis = True
 
             btnAllow.Text = Tr("Allow")
-            btnAllow.Size = New Size(P(84), P(30))
-            btnAllow.Location = New Point(rowWidth - P(14) - P(84) * 2 - P(8), P(10))
+            btnAllow.Size = New Size(bw, P(30))
+            btnAllow.Location = New Point(rowWidth - P(14) - bw * 2 - P(8), P(10))
             UiTheme.StyleButton(btnAllow, ButtonKind.Success)
             btnAllow.Height = P(30)
             btnBlock.Text = Tr("Block")
-            btnBlock.Size = New Size(P(84), P(30))
-            btnBlock.Location = New Point(rowWidth - P(14) - P(84), P(10))
+            btnBlock.Size = New Size(bw, P(30))
+            btnBlock.Location = New Point(rowWidth - P(14) - bw, P(10))
             UiTheme.StyleButton(btnBlock, ButtonKind.Danger)
             btnBlock.Height = P(30)
             AddHandler btnAllow.Click, Sub() Decide(PromptDecision.Allow, False)
@@ -168,7 +169,7 @@ Namespace SimpleFirewall
             lblHash.Size = New Size(rowWidth - P(60) - P(150), P(18))
             lblHash.Text = Tr("SHA-256: ...")
 
-            lnkCopy.Text = "Copy"
+            lnkCopy.Text = Tr("Copy")
             lnkCopy.AutoSize = True
             lnkCopy.Location = New Point(rowWidth - P(140), P(42))
             AddHandler lnkCopy.LinkClicked, Sub()
@@ -193,7 +194,7 @@ Namespace SimpleFirewall
 
             Dim lblRemember As New Label() With {.Text = Tr("Remember my choice"), .AutoSize = True, .Location = New Point(P(60), P(68)), .Font = New Font("Segoe UI Semibold", 9.0F)}
             cboDuration.DropDownStyle = ComboBoxStyle.DropDownList
-            cboDuration.Items.AddRange(DurationHelper.Labels)
+            cboDuration.Items.AddRange(DurationHelper.Labels.Select(Function(l) CObj(Tr(l))).ToArray())
             cboDuration.SelectedIndex = 0
             cboDuration.Location = New Point(P(60), P(90))
             cboDuration.Width = P(190)
@@ -390,15 +391,17 @@ Namespace SimpleFirewall
             pnlFooter.Tag = "card"
             lblCountdown.Tag = "muted"
             lblCountdown.Location = New Point(P(14), P(17))
-            lblCountdown.Size = New Size(P(260), P(20))
+            Dim fw As Integer = P(If(Lang.IsGreek, 124, 110))
+            lblCountdown.Size = New Size(_width - P(14) - fw * 2 - P(8) - P(20), P(20))
+            lblCountdown.AutoEllipsis = True
             btnBlockAll.Text = Tr("Block all")
-            btnBlockAll.Size = New Size(P(110), P(34))
-            btnBlockAll.Location = New Point(_width - P(14) - P(110), P(9))
+            btnBlockAll.Size = New Size(fw, P(34))
+            btnBlockAll.Location = New Point(_width - P(14) - fw, P(9))
             UiTheme.StyleButton(btnBlockAll, ButtonKind.Danger)
             btnBlockAll.Height = P(34)
             btnAllowAll.Text = Tr("Allow all")
-            btnAllowAll.Size = New Size(P(110), P(34))
-            btnAllowAll.Location = New Point(_width - P(14) - P(110) * 2 - P(8), P(9))
+            btnAllowAll.Size = New Size(fw, P(34))
+            btnAllowAll.Location = New Point(_width - P(14) - fw * 2 - P(8), P(9))
             UiTheme.StyleButton(btnAllowAll, ButtonKind.Success)
             btnAllowAll.Height = P(34)
             AddHandler btnAllowAll.Click, Sub() DecideAll(PromptDecision.Allow)
