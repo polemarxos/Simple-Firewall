@@ -56,6 +56,7 @@ Namespace SimpleFirewall
         Private _alertNeedsRefresh As Boolean
         Private _updating As Boolean
         Private _updateBusy As Boolean
+        Private _installing As Boolean
         Private _update As UpdateInfo
         Private ReadOnly _updateTimer As New System.Windows.Forms.Timer() With {.Interval = 20000}
         Private ReadOnly lblUpdate As New ToolStripStatusLabel()
@@ -189,7 +190,7 @@ Namespace SimpleFirewall
             _usagePage.Visible = False
 
             ' ---------- Status bar ----------
-            Dim ss As New StatusStrip() With {.SizingGrip = False}
+            Dim ss As New ClickThroughStatusStrip() With {.SizingGrip = False}
             lblCount.Text = ""
             ' update notice: a bold orange badge that flashes for a few seconds, so it can't be missed
             lblUpdate.Visible = False
@@ -2107,14 +2108,30 @@ Namespace SimpleFirewall
         End Sub
 
         Private Async Sub OnUpdateLabelClick(sender As Object, e As EventArgs)
-            If _updateBusy OrElse _update Is Nothing Then Return
+            If _installing Then Return                     ' already downloading / installing: the label shows progress
+            ' a check may be running in the background (every few hours): wait for it instead of ignoring the click
+            Dim waited As Integer = 0
+            While _updateBusy AndAlso waited < 70000
+                Await Task.Delay(250)
+                waited += 250
+            End While
+            If _updateBusy Then
+                MessageBox.Show(Me, Tr("The update check is taking too long. Try again in a minute."), Tr("Updates"),
+                                MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+            If _update Is Nothing Then
+                CheckForUpdates(True)                      ' nothing known (yet): check now, it offers to install
+                Return
+            End If
             Await InstallUpdateAsync(False)
         End Sub
 
         Private Async Function InstallUpdateAsync(auto As Boolean) As Task
             Dim info As UpdateInfo = _update
-            If info Is Nothing OrElse _updateBusy Then Return
+            If info Is Nothing OrElse _updateBusy OrElse _installing Then Return
             _updateBusy = True
+            _installing = True
             Dim label As String = lblUpdate.Text
             Try
                 If Updater.IsDevBuild() Then
@@ -2176,6 +2193,7 @@ Namespace SimpleFirewall
                 End Try
             Finally
                 _updateBusy = False
+                _installing = False
             End Try
         End Function
 

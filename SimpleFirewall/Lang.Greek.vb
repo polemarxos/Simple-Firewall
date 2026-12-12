@@ -421,7 +421,8 @@ Namespace SimpleFirewall
             {"Unknown", "Άγνωστο"},
             {"Forget remembered apps ({0})", "Διαγραφή αποθηκευμένων εφαρμογών ({0})"},
             {"Will be forgotten when you press OK", "Θα διαγραφούν όταν πατήσετε OK"},
-            {"Microsoft apps you allowed that run from Temp or AppData:", "Εφαρμογές Microsoft που επιτρέψατε και τρέχουν από Temp ή AppData:"}
+            {"Microsoft apps you allowed that run from Temp or AppData:", "Εφαρμογές Microsoft που επιτρέψατε και τρέχουν από Temp ή AppData:"},
+            {"The update check is taking too long. Try again in a minute.", "Ο έλεγχος για ενημερώσεις αργεί. Δοκιμάστε ξανά σε ένα λεπτό."}
         }
     End Module
 End Namespace

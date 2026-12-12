@@ -195,9 +195,11 @@ Namespace SimpleFirewall
         Public Async Function GetLatestAsync() As Task(Of UpdateInfo)
             Using req As New HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" & Repo & "/releases?per_page=10")
                 req.Headers.Accept.ParseAdd("application/vnd.github+json")
-                Using resp = Await Http.SendAsync(req)
+                ' a check is small: give up after a minute instead of the 10 minutes allowed for downloads
+                Using cts As New Threading.CancellationTokenSource(TimeSpan.FromSeconds(60))
+                Using resp = Await Http.SendAsync(req, cts.Token)
                     resp.EnsureSuccessStatusCode()
-                    Dim json As String = Await resp.Content.ReadAsStringAsync()
+                    Dim json As String = Await resp.Content.ReadAsStringAsync(cts.Token)
                     Using doc = JsonDocument.Parse(json)
                         Dim best As UpdateInfo = Nothing
                         For Each rel In doc.RootElement.EnumerateArray()
@@ -208,6 +210,7 @@ Namespace SimpleFirewall
                         Next
                         Return best
                     End Using
+                End Using
                 End Using
             End Using
         End Function

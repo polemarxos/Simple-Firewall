@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.2
+
+- Fixed: clicking the update notice sometimes did nothing. The first click on the status bar only activated the
+  window when another window had the focus, and a click during a background update check was ignored. Now the
+  first click works, and a click during a check waits for it to finish.
+
 ## 2.10.1
 
 - The "update available" notice in the status bar was hard to see on the dark theme. It's now an orange badge that
