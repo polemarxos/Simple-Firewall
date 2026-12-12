@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.12.0
+
+- New *About* window (button at the top right, and in the tray menu): version, author, GitHub links and a link to
+  report a problem. Links open in your normal browser, not with the app's administrator rights
+
 ## 2.11.1
 
 - The popup tells you when one Allow is enough (Microsoft apps that run from a new Temp folder each time)

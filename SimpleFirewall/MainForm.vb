@@ -74,6 +74,7 @@ Namespace SimpleFirewall
         Private ReadOnly pillStatus As New PillLabel()
         Private ReadOnly btnFwToggle As New Button()
         Private ReadOnly btnSettings As New Button()
+        Private ReadOnly btnAbout As New Button()
         ' popup mode
         Private ReadOnly cboMode As New ComboBox()
         ' filters
@@ -236,7 +237,13 @@ Namespace SimpleFirewall
             btnSettings.Height = 32
             btnSettings.Margin = New Padding(8, 0, 0, 0)
             AddHandler btnSettings.Click, AddressOf OnSettings
-            pnlRight.Controls.AddRange({pillStatus, btnFwToggle, btnSettings})
+            btnAbout.Text = Tr("About")
+            btnAbout.Width = 80
+            UiTheme.StyleButton(btnAbout, ButtonKind.Header)
+            btnAbout.Height = 32
+            btnAbout.Margin = New Padding(8, 0, 0, 0)
+            AddHandler btnAbout.Click, Sub() ShowAbout()
+            pnlRight.Controls.AddRange({pillStatus, btnFwToggle, btnSettings, btnAbout})
             pnlHeader.Controls.AddRange({pnlRight, lblTitle, lblSub})
 
             ' Dock order: Fill pages first, outermost (top/bottom) last
@@ -427,6 +434,10 @@ Namespace SimpleFirewall
             menu.Items.Add(_trayPanicItem)
             menu.Items.Add(New ToolStripSeparator())
             menu.Items.Add(Tr("Check for updates"), Nothing, Sub() CheckForUpdates(True))
+            menu.Items.Add(Tr("About"), Nothing, Sub()
+                                                 ShowMainWindow()
+                                                 ShowAbout()
+                                             End Sub)
             menu.Items.Add(Tr("Exit"), Nothing, Sub()
                                                 _exiting = True
                                                 Close()
@@ -436,6 +447,19 @@ Namespace SimpleFirewall
             _tray.ContextMenuStrip = menu
             _tray.Visible = True
             AddHandler _tray.DoubleClick, Sub() ShowMainWindow()
+        End Sub
+
+        Private _aboutOpen As Boolean
+        Private Sub ShowAbout()
+            If _aboutOpen Then Return
+            _aboutOpen = True
+            Try
+                Using dlg As New AboutDialog()
+                    dlg.ShowDialog(Me)
+                End Using
+            Finally
+                _aboutOpen = False
+            End Try
         End Sub
 
         Private Sub ShowMainWindow()

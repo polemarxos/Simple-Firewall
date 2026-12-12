@@ -198,6 +198,7 @@ build it yourself, or check the download as described in [Security notes](#secur
 3. Use *+ Add rule* for programs you want to block or allow up front.
 4. Once your everyday programs have rules, switch to *Strict*.
 5. Closing the window keeps the app running in the tray. To quit, right-click the tray icon and choose *Exit*.
+6. *About* (top right, or in the tray menu) shows the version, who made it and links to this page.
 
 ## Updates
 

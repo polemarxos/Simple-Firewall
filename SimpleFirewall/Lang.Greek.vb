@@ -431,7 +431,15 @@ Namespace SimpleFirewall
             {"Check them in Settings, and scan your PC for malware.", "Ελέγξτε τα στις Ρυθμίσεις και σαρώστε τον υπολογιστή για κακόβουλο λογισμικό."},
             {"Another program changed or deleted {0}. Simple Firewall put it back.", "Άλλο πρόγραμμα άλλαξε ή διέγραψε: {0}. Το Simple Firewall το επανέφερε."},
             {"Another program keeps changing {0}. Simple Firewall stopped putting it back. Scan your PC for malware.", "Άλλο πρόγραμμα αλλάζει συνέχεια: {0}. Το Simple Firewall σταμάτησε την επαναφορά. Σαρώστε τον υπολογιστή για κακόβουλο λογισμικό."},
-            {"Microsoft, verified - Allow once and it won't ask again", "Microsoft, επαληθευμένο - επιτρέψτε το μία φορά και δεν θα ξαναρωτήσει"}
+            {"Microsoft, verified - Allow once and it won't ask again", "Microsoft, επαληθευμένο - επιτρέψτε το μία φορά και δεν θα ξαναρωτήσει"},
+            {"About", "Σχετικά"},
+            {"About Simple Firewall", "Σχετικά με το Simple Firewall"},
+            {"Version {0}", "Έκδοση {0}"},
+            {"A simple front-end for Windows Defender Firewall. It asks you before new apps go online.", "Απλό περιβάλλον για το Τείχος προστασίας του Windows Defender. Σας ρωτά πριν βγουν νέες εφαρμογές στο internet."},
+            {"Made by", "Δημιουργός"},
+            {"Found a problem?", "Βρήκατε πρόβλημα;"},
+            {"Report it on GitHub", "Αναφέρετέ το στο GitHub"},
+            {"Free and open source, MIT license. © 2026 {0}", "Δωρεάν και ανοιχτού κώδικα, άδεια MIT. © 2026 {0}"}
         }
     End Module
 End Namespace

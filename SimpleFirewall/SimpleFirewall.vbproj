@@ -11,7 +11,7 @@
     <OptionStrict>Off</OptionStrict>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>2.11.1</Version>
+    <Version>2.12.0</Version>
     <!-- pins the exact NuGet package versions (packages.lock.json); CI restores in locked mode when the file exists -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
