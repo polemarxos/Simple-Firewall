@@ -90,6 +90,20 @@ Neither one polls: each asks Windows to wake it only when the other one's proces
 everything is running.
 Your rules stay in Windows Firewall the whole time, so they keep working while it restarts.
 
+The settings and the list of allowed apps are protected too. Only administrators can change them in the first place
+(see [Where things are stored](#where-things-are-stored)), and on top of that:
+
+- While the app runs, Windows tells it when one of these files changes. If it wasn't Simple Firewall that changed
+  it, the file is put back right away and you get a warning. If something keeps changing it (more than 5 times in
+  10 minutes), the app stops fighting and tells you to scan your PC.
+- Every time the app saves one of them, it also keeps a copy and a fingerprint (in a registry key only
+  administrators can read). At the next start it compares them. If a file was changed or deleted while the app
+  wasn't running, it asks whether to undo that or keep it.
+
+None of this keeps writing to the disk. Watching costs nothing, and the copy and fingerprint are written only when
+the app saves a file anyway (a few KB). A program with administrator rights could still get around all of it, but
+it would have to go after Simple Firewall specifically, and it would most likely be noticed.
+
 The tray icon also shows the state at a glance: grey with a red line when the firewall is off, and an amber dot
 while a popup is waiting for you. Its menu can also turn the firewall off and on, and has a panic button:
 *Block all internet now* cuts every connection in and out until you choose *Restore internet*. The block stays in
@@ -256,6 +270,8 @@ sc delete SimpleFirewallGuard
 | Settings | `%ProgramData%\SimpleFirewall\settings.json` |
 | Rule backups (last 30) | `%ProgramData%\SimpleFirewall\backups\` |
 | Who signed each allowed program | `%ProgramData%\SimpleFirewall\exe-identities.json` |
+| Last good copy of those two files | `%ProgramData%\SimpleFirewall\protected\` |
+| Their fingerprints | `HKEY_LOCAL_MACHINE\SOFTWARE\SimpleFirewall\Integrity` (administrators only) |
 | Lockdown and restart switches, update downloads | `%ProgramData%\SimpleFirewall\` |
 | The rules themselves | Windows Defender Firewall, group `SimpleFirewall (VB)` (lockdown: `SimpleFirewall Lockdown`, the app's own rule: `SimpleFirewall Self`) |
 
@@ -322,6 +338,7 @@ SimpleFirewall/          the app (VB.NET, WinForms)
   StartupManager.vb        sign-in task and service setup
   Updater.vb               update check, download, checksum, install
   SelfCheck.vb             checks the running exe against the published checksum
+  SettingsGuard.vb         puts back settings files changed by other programs
   RiskyTools.vb            the list of risky Windows tools
   MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   the windows
 tests/                   automated tests, run on every build

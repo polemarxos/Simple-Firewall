@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.11.0
+
+- Settings protection: if another program changes or deletes the settings or the list of allowed apps while
+  Simple Firewall runs, they're put back at once and you're warned
+- If they were changed or deleted while the app wasn't running, you're asked at the next start whether to undo that
+
 ## 2.10.2
 
 - Fixed: clicking the update notice sometimes did nothing. The first click on the status bar only activated the

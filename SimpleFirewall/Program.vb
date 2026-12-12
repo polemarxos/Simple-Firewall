@@ -1,3 +1,4 @@
+Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Runtime.InteropServices
 Imports System.ServiceProcess
@@ -50,6 +51,7 @@ Namespace SimpleFirewall
                     GuardConfig.SetWatchdogEnabled(False)     ' so the guard can't restart the app during uninstall
                     StartupManager.DisableBootArm()
                     StartupManager.RemoveGuardService()
+                    SettingsGuard.Forget()
                 Catch ex As Exception
                     Log.Write("Removing the guard service failed", ex)
                 End Try
@@ -108,8 +110,48 @@ Namespace SimpleFirewall
                 Catch ex As Exception
                     Log.Write("Could not read the language setting", ex)
                 End Try
+                CheckSettingsChangedWhileOff()
                 Application.Run(New MainForm(hasArg("--tray")))
             End Using
+        End Sub
+
+        ''' <summary>
+        ''' Before the settings are used: were they changed or deleted while Simple Firewall wasn't running? If so, ask
+        ''' whether to undo that (put back the last version the app saved itself) or keep it.
+        ''' </summary>
+        Private Sub CheckSettingsChangedWhileOff()
+            Try
+                Dim changed As List(Of String) = SettingsGuard.FindChangesWhileOff()
+                If changed.Count > 0 Then
+                    Log.Write("Changed while Simple Firewall wasn't running: " & String.Join(", ", changed))
+                    Dim list As String = String.Join(vbCrLf, changed.Select(Function(n) "  - " & SettingsGuard.FriendlyName(n)))
+                    Dim answer = MessageBox.Show(
+                        Tr("These Simple Firewall files were changed or deleted while the app wasn't running:") & vbCrLf & vbCrLf &
+                        list & vbCrLf & vbCrLf &
+                        Tr("If you didn't do this, another program may have. Undo the changes?") & vbCrLf & vbCrLf &
+                        Tr("Yes: put back the last version Simple Firewall saved.  No: keep the changes."),
+                        Tr("Simple Firewall"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly)
+                    If answer = DialogResult.Yes Then
+                        Dim failed As List(Of String) = SettingsGuard.Undo(changed)
+                        If failed.Count > 0 Then
+                            MessageBox.Show(Tr("These could not be undone, because the saved copy was changed or deleted too:") & vbCrLf & vbCrLf &
+                                            String.Join(vbCrLf, failed.Select(Function(n) "  - " & SettingsGuard.FriendlyName(n))) & vbCrLf & vbCrLf &
+                                            Tr("Check them in Settings, and scan your PC for malware."),
+                                            Tr("Simple Firewall"), MessageBoxButtons.OK, MessageBoxIcon.Warning,
+                                            MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly)
+                            SettingsGuard.Accept(failed)
+                        End If
+                        Lang.Init(AppSettings.Load().Language)        ' the language may have changed back
+                    Else
+                        SettingsGuard.Accept(changed)
+                        Log.Write("Kept the changes")
+                    End If
+                End If
+                SettingsGuard.Accept()          ' first start with this check: record the current files (no write if unchanged)
+            Catch ex As Exception
+                Log.Write("The settings check failed", ex)
+            End Try
         End Sub
 
     End Module

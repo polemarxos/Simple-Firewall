@@ -238,7 +238,7 @@ Namespace SimpleFirewall
                 Directory.CreateDirectory(Path.GetDirectoryName(_file))
                 Dim tmp As String = _file & ".tmp"
                 File.WriteAllText(tmp, JsonSerializer.Serialize(_records.Values.ToList()))
-                File.Move(tmp, _file, True)
+                SettingsGuard.OwnWrite(_file, Sub() File.Move(tmp, _file, True))
             Catch ex As Exception
                 Log.Write("Could not save " & _file, ex)
             End Try

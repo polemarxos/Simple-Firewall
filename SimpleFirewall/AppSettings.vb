@@ -84,7 +84,8 @@ Namespace SimpleFirewall
         Public Sub Save()
             Try
                 SecureStore.Ensure()
-                File.WriteAllText(FilePath(), JsonSerializer.Serialize(Me, New JsonSerializerOptions() With {.WriteIndented = True}))
+                Dim json As String = JsonSerializer.Serialize(Me, New JsonSerializerOptions() With {.WriteIndented = True})
+                SettingsGuard.OwnWrite(FilePath(), Sub() File.WriteAllText(FilePath(), json))
             Catch ex As Exception
                 Log.Write("Could not save the settings", ex)
             End Try

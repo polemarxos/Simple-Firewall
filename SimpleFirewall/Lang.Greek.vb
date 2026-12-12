@@ -422,7 +422,15 @@ Namespace SimpleFirewall
             {"Forget remembered apps ({0})", "Διαγραφή αποθηκευμένων εφαρμογών ({0})"},
             {"Will be forgotten when you press OK", "Θα διαγραφούν όταν πατήσετε OK"},
             {"Microsoft apps you allowed that run from Temp or AppData:", "Εφαρμογές Microsoft που επιτρέψατε και τρέχουν από Temp ή AppData:"},
-            {"The update check is taking too long. Try again in a minute.", "Ο έλεγχος για ενημερώσεις αργεί. Δοκιμάστε ξανά σε ένα λεπτό."}
+            {"The update check is taking too long. Try again in a minute.", "Ο έλεγχος για ενημερώσεις αργεί. Δοκιμάστε ξανά σε ένα λεπτό."},
+            {"List of allowed apps (to notice changed programs)", "Λίστα επιτρεπόμενων εφαρμογών (για εντοπισμό αλλαγμένων προγραμμάτων)"},
+            {"These Simple Firewall files were changed or deleted while the app wasn't running:", "Αυτά τα αρχεία του Simple Firewall άλλαξαν ή διαγράφηκαν ενώ η εφαρμογή δεν έτρεχε:"},
+            {"If you didn't do this, another program may have. Undo the changes?", "Αν δεν το κάνατε εσείς, ίσως το έκανε άλλο πρόγραμμα. Αναίρεση των αλλαγών;"},
+            {"Yes: put back the last version Simple Firewall saved.  No: keep the changes.", "Ναι: επαναφορά της τελευταίας έκδοσης που αποθήκευσε το Simple Firewall.  Όχι: διατήρηση των αλλαγών."},
+            {"These could not be undone, because the saved copy was changed or deleted too:", "Αυτά δεν αναιρέθηκαν, γιατί άλλαξε ή διαγράφηκε και το αποθηκευμένο αντίγραφο:"},
+            {"Check them in Settings, and scan your PC for malware.", "Ελέγξτε τα στις Ρυθμίσεις και σαρώστε τον υπολογιστή για κακόβουλο λογισμικό."},
+            {"Another program changed or deleted {0}. Simple Firewall put it back.", "Άλλο πρόγραμμα άλλαξε ή διέγραψε: {0}. Το Simple Firewall το επανέφερε."},
+            {"Another program keeps changing {0}. Simple Firewall stopped putting it back. Scan your PC for malware.", "Άλλο πρόγραμμα αλλάζει συνέχεια: {0}. Το Simple Firewall σταμάτησε την επαναφορά. Σαρώστε τον υπολογιστή για κακόβουλο λογισμικό."}
         }
     End Module
 End Namespace

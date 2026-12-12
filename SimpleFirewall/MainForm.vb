@@ -153,6 +153,7 @@ Namespace SimpleFirewall
             ' the guard service (lockdown and/or the watchdog): make sure it is installed and running, then watch it
             ApplyGuardSettings()
             WatchGuardService()
+            SettingsGuard.StartWatching(AddressOf OnSettingsTampered)
             AddHandler Microsoft.Win32.SystemEvents.SessionEnding, Sub() _sessionEnding = True
 
             RefreshAll()
@@ -726,6 +727,21 @@ Namespace SimpleFirewall
 
         Private _guardProc As Process
         Private _sessionEnding As Boolean
+
+        ''' <summary>Another program changed or deleted a settings file while the app runs (background thread).</summary>
+        Private Sub OnSettingsTampered(name As String, restored As Boolean)
+            Try
+                BeginInvoke(Sub()
+                                Dim what As String = SettingsGuard.FriendlyName(name)
+                                Dim msg As String = If(restored,
+                                    Tr("Another program changed or deleted {0}. Simple Firewall put it back.", what),
+                                    Tr("Another program keeps changing {0}. Simple Firewall stopped putting it back. Scan your PC for malware.", what))
+                                NativeTray.ShowBalloon(_tray, Tr("Simple Firewall"), msg, True)
+                                _flash = msg
+                            End Sub)
+            Catch ex As InvalidOperationException
+            End Try
+        End Sub
 
         Private Sub WatchGuardService()
             If _guardProc IsNot Nothing OrElse Not (GuardConfig.LockdownEnabled() OrElse GuardConfig.WatchdogEnabled()) Then Return
