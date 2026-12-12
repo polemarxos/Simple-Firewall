@@ -1,5 +1,5 @@
 # Draws the Simple Firewall icon: a navy shield with a brick wall and a flame inside, plus the tray variants
-# for "firewall off" (grey, red line) and "a popup is waiting" (amber dot).
+# for "firewall off" (grey, red line), "a popup is waiting" (amber dot) and "all internet blocked" (red).
 #   python tools/make_icons.py SimpleFirewall        (needs: pip install cairocffi pillow)
 # Sizes up to 24 px use a simpler drawing (two rows of bricks, thicker rim) so they stay sharp in the tray.
 import sys
@@ -34,6 +34,7 @@ def lin(y0,y1,c0,c1):
     g=cairo.LinearGradient(0,y0,0,y1); g.add_color_stop_rgb(0,*rgb(c0)); g.add_color_stop_rgb(1,*rgb(c1)); return g
 
 V={
+ "red":   dict(bg=("#e0353b","#8f1418"), rim="#ffe9e9", edge="#3b0507", brick=("#5a0b0e","#3d0709"), mortar=None, fl=("#ffd6d6","#ffb3b3"), fi=("#ffffff","#ffe4e4")),   # internet blocked (panic)
  "navy":  dict(bg=("#2c64b0","#132f5c"), rim="#e6eff9", edge="#0b1830", brick=("#f2733a","#c9461f"), mortar=None, fl=("#ffc23a","#f2561d"), fi=("#fff1a8","#ffc93a")),
  "night": dict(bg=("#24324a","#0f1724"), rim="#cfd8e3", edge="#05080d", brick=("#e8623a","#b5401f"), mortar=None, fl=("#ffb52e","#ee4a1b"), fi=("#fff0a0","#ffbf33")),
  "steel": dict(bg=("#3d8bd9","#1d5aa8"), rim="#ffffff", edge="#0d2c55", brick=("#f47a3d","#d14e22"), mortar=None, fl=("#ffd04a","#f7631f"), fi=("#fff6c4","#ffd34a")),
@@ -105,4 +106,5 @@ if __name__ == "__main__":
     save_ico(f"{out}/app.ico", "on", [16, 20, 24, 32, 40, 48, 64, 128, 256])
     save_ico(f"{out}/tray-off.ico", "off", [16, 20, 24, 32, 40, 48])
     save_ico(f"{out}/tray-alert.ico", "alert", [16, 20, 24, 32, 40, 48])
+    save_ico(f"{out}/tray-blocked.ico", "on", [16, 20, 24, 32, 40, 48], v="red")
     draw(160, "navy").save("docs/icon.png")

@@ -88,7 +88,7 @@ Your rules stay in Windows Firewall the whole time, so they keep working while i
 The tray icon also shows the state at a glance: grey with a red line when the firewall is off, and an amber dot
 while a popup is waiting for you. Its menu can also turn the firewall off and on, and has a panic button:
 *Block all internet now* cuts every connection in and out until you choose *Restore internet*. The block stays in
-place even if the app is closed, killed or restarted.
+place even if the app is closed, killed or restarted, and the tray icon turns red while it's on.
 
 ### Backups
 

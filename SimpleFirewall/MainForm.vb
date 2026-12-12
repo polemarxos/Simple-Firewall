@@ -945,7 +945,7 @@ Namespace SimpleFirewall
 
         ''' <summary>Tray icon shows the state: grey with a red slash when the firewall is off, an amber dot while a popup waits.</summary>
         Private Sub UpdateTrayIcon()
-            Dim state As String = If(Not _firewallOn OrElse _panic, "tray-off.ico", If(_pending.Count > 0, "tray-alert.ico", "app.ico"))
+            Dim state As String = If(_panic, "tray-blocked.ico", If(Not _firewallOn, "tray-off.ico", If(_pending.Count > 0, "tray-alert.ico", "app.ico")))
             If state = _trayState Then Return
             _trayState = state
             _tray.Icon = UiTheme.TrayIcon(state)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.1
+
+- While *Block all internet now* is on, the tray shows a red version of the icon
+
 ## 2.9.0
 
 - Greek / English: the app follows Windows' display language, or choose one in Settings -> Language (applies at the
