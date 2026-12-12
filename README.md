@@ -80,10 +80,15 @@ such as Task Manager run as administrator, can still end it; nothing outside a M
 prevent that. So if it is closed any way other than *Exit*, a small background service starts it again within a few
 seconds and you're told when it happened (*Restart Simple Firewall if something else closes it* in Settings, on by
 default, needs *Start with Windows*). It gives up after 5 restarts in 10 minutes, so a crash can't loop forever.
+The two watch each other: if the background service is stopped or ended, the app starts it again and tells you.
+Neither one polls: each asks Windows to wake it only when the other one's process ends, so they use no CPU while
+everything is running.
 Your rules stay in Windows Firewall the whole time, so they keep working while it restarts.
 
 The tray icon also shows the state at a glance: grey with a red line when the firewall is off, and an amber dot
-while a popup is waiting for you. Its menu can also turn the firewall off and on.
+while a popup is waiting for you. Its menu can also turn the firewall off and on, and has a panic button:
+*Block all internet now* cuts every connection in and out until you choose *Restore internet*. The block stays in
+place even if the app is closed, killed or restarted.
 
 ### Backups
 

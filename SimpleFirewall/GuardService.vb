@@ -42,6 +42,20 @@ Namespace SimpleFirewall
             SetFlag(Marker(), enabled)
         End Sub
 
+        ' Panic: "block all internet now" from the tray. Kept here (admin-only folder) so that killing or restarting the
+        ' app does not lift it; the guard keeps the block-everything rules armed while it is on.
+        Private Function PanicMarker() As String
+            Return Path.Combine(SecureStore.Folder(), "panic.on")
+        End Function
+
+        Public Function PanicOn() As Boolean
+            Return FlagSet(PanicMarker())
+        End Function
+
+        Public Sub SetPanic(enabled As Boolean)
+            SetFlag(PanicMarker(), enabled)
+        End Sub
+
         ''' <summary>Restart the app when something other than Exit closes it.</summary>
         Public Function WatchdogEnabled() As Boolean
             Return FlagSet(WatchdogMarker())
@@ -72,6 +86,8 @@ Namespace SimpleFirewall
     ''' <summary>
     ''' Windows service (runs as SYSTEM, starts at boot). Two jobs, each switched on by its own marker file:
     ''' - Lockdown: while the app is NOT running, keep the block-everything rules armed (boot, crash, kill, shutdown).
+    ''' The app's process is watched through its handle (Windows wakes the service when it ends), so nothing is polled
+    ''' while the app runs; the 3-second timer only matters while the app is not running.
     ''' - Watchdog: if the app disappears without closing on purpose (killed or crashed), start it again through the
     '''   sign-in task (in the user's session, as administrator, no UAC prompt), at most 5 times in 10 minutes.
     ''' </summary>
@@ -86,7 +102,8 @@ Namespace SimpleFirewall
         ' watchdog
         Public Const MaxRestarts As Integer = 5
         Public Shared ReadOnly RestartWindow As TimeSpan = TimeSpan.FromMinutes(10)
-        Private _missingTicks As Integer
+        Private _goneSince As DateTime = DateTime.MinValue
+        Private _watched As Process              ' the running app: Windows tells us when it ends (no polling)
         Private ReadOnly _restarts As New List(Of DateTime)
         Private _lastRestart As DateTime = DateTime.MinValue
         Private _gaveUpLogged As Boolean
@@ -111,7 +128,7 @@ Namespace SimpleFirewall
         Protected Overrides Sub OnShutdown()
             _shuttingDown = True
             Try
-                If GuardConfig.LockdownEnabled() Then Call New FirewallManager().SetLockdown(True)
+                If GuardConfig.LockdownEnabled() OrElse GuardConfig.PanicOn() Then Call New FirewallManager().SetLockdown(True)
             Catch ex As Exception
                 Log.Write("Guard: arming at shutdown failed", ex)
             End Try
@@ -119,35 +136,65 @@ Namespace SimpleFirewall
 
         ' Is the window app (not this service) running? A named mutex can be created by any program, so look at the
         ' real processes instead: same exe file, running in a user session (the service itself is in session 0).
-        Private Shared Function AppIsRunning() As Boolean
+        Private Shared Function FindApp() As Process
             Try
                 Dim myPath As String = Path.GetFullPath(Environment.ProcessPath)
                 Dim myId As Integer = Process.GetCurrentProcess().Id
+                Dim found As Process = Nothing
                 For Each p As Process In Process.GetProcessesByName(Path.GetFileNameWithoutExtension(myPath))
+                    Dim keep As Boolean = False
                     Try
-                        If p.Id = myId OrElse p.SessionId = 0 Then Continue For
-                        If String.Equals(Path.GetFullPath(p.MainModule.FileName), myPath, StringComparison.OrdinalIgnoreCase) Then Return True
+                        If found Is Nothing AndAlso p.Id <> myId AndAlso p.SessionId <> 0 AndAlso
+                           String.Equals(Path.GetFullPath(p.MainModule.FileName), myPath, StringComparison.OrdinalIgnoreCase) Then
+                            found = p
+                            keep = True
+                        End If
                     Catch
                     Finally
-                        p.Dispose()
+                        If Not keep Then p.Dispose()
                     End Try
                 Next
+                Return found
             Catch ex As Exception
                 Log.Write("Guard: could not look for the app process", ex)
+                Return Nothing
             End Try
-            Return False
         End Function
+
+        ' Windows calls this the moment the app's process ends (a wait on its handle: no CPU while it runs).
+        Private Sub OnAppExited(sender As Object, e As EventArgs)
+            ThreadPool.QueueUserWorkItem(Sub()
+                                             Tick(Nothing)               ' arm lockdown right away, note the time
+                                             Thread.Sleep(1200)
+                                             Tick(Nothing)               ' then restart it if it didn't close on purpose
+                                         End Sub)
+        End Sub
 
         Private Sub Tick(state As Object)
             If Interlocked.Exchange(_busy, 1) = 1 Then Return
             Try
-                If AppIsRunning() Then
+                ' the app is running and being watched: nothing to do (Windows wakes us when it ends)
+                If _watched IsNot Nothing Then
+                    If Not _watched.HasExited Then Return
+                    _watched.Dispose()
+                    _watched = Nothing
+                End If
+
+                Dim app As Process = FindApp()
+                If app IsNot Nothing Then
                     _armedByUs = False      ' the app lifts the lockdown itself while it runs
-                    _missingTicks = 0
+                    _goneSince = DateTime.MinValue
+                    Try
+                        app.EnableRaisingEvents = True
+                        AddHandler app.Exited, AddressOf OnAppExited
+                        _watched = app
+                    Catch ex As Exception
+                        app.Dispose()       ' can't watch it: the timer keeps checking instead
+                    End Try
                     Return
                 End If
 
-                If GuardConfig.LockdownEnabled() Then
+                If GuardConfig.LockdownEnabled() OrElse GuardConfig.PanicOn() Then
                     If Not _armedByUs Then
                         Call New FirewallManager().SetLockdown(True)
                         _armedByUs = True
@@ -169,12 +216,12 @@ Namespace SimpleFirewall
         Private Sub TryRestartApp()
             If _shuttingDown Then Return
             If File.Exists(GuardConfig.CleanExitMarker()) Then                    ' closed on purpose (Exit, update, shutdown)
-                _missingTicks = 0
+                _goneSince = DateTime.MinValue
                 Return
             End If
             If (DateTime.Now - _lastRestart).TotalSeconds < 20 Then Return        ' the last restart may still be starting up
-            _missingTicks += 1
-            If _missingTicks < 2 Then Return                                      ' gone for two checks in a row (3-6 s)
+            If _goneSince = DateTime.MinValue Then _goneSince = DateTime.Now
+            If (DateTime.Now - _goneSince).TotalSeconds < 1 Then Return           ' gone for at least a second
             If Process.GetProcessesByName("explorer").Length = 0 Then Return      ' nobody signed in, or signing out
 
             Dim now As DateTime = DateTime.Now
@@ -201,7 +248,7 @@ Namespace SimpleFirewall
             End Using
             _restarts.Add(now)
             _lastRestart = now
-            _missingTicks = 0
+            _goneSince = DateTime.MinValue
         End Sub
     End Class
 End Namespace

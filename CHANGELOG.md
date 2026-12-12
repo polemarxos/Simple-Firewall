@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.8.0
+
+- Panic button in the tray menu: *Block all internet now* blocks every connection in and out until you choose
+  *Restore internet*. It stays in place if the app is closed, killed or restarted.
+- The restart guard no longer checks every 3 seconds: it waits for Windows to report that the app's process ended,
+  so it uses no CPU while the app runs, and restarts it faster (about 1 second)
+- The app and the background service now guard each other: if the service is stopped or ended, the app starts it
+  again and tells you
+- Notifications show the Simple Firewall icon instead of Windows' blue "i" (the amber-dot icon for warnings)
+- Settings: shorter descriptions, and the *Check now* button no longer covers the version line
+
 ## 2.7.1
 
 - Windows notifications and the Start menu showed the old icon: Windows keeps program icons in a cache. The installer

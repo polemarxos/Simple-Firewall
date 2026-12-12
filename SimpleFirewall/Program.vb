@@ -87,9 +87,10 @@ Namespace SimpleFirewall
 
                 If Not hasArg("--no-hardening") Then ProcessHardening.Apply()
 
-                ' The app is running again, so lift the lockdown immediately.
+                ' The app is running again, so lift the lockdown immediately - unless "Block all internet" (panic) is on:
+                ' that stays until you turn it off, also across a restart or after the app was killed.
                 Try
-                    Call New FirewallManager().SetLockdown(False)
+                    Call New FirewallManager().SetLockdown(GuardConfig.PanicOn())
                 Catch ex As Exception
                     Log.Write("Lifting the lockdown at startup failed", ex)
                 End Try

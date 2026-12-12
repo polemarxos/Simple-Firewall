@@ -28,7 +28,7 @@ Namespace SimpleFirewall
         Private ReadOnly chkRestart As New CheckBox()
         Private ReadOnly chkLockdown As New CheckBox()
         Private _startupNote As Label
-        Private Const StartupNoteText As String = "Runs minimised in the tray with administrator rights (a scheduled task, so no UAC prompt at sign-in)."
+        Private Const StartupNoteText As String = "Starts in the tray, without a UAC prompt."
         Private ReadOnly chkTrack As New CheckBox()
         Private ReadOnly chkMonitor As New CheckBox()
         Private ReadOnly chkAutoMs As New CheckBox()
@@ -80,30 +80,13 @@ Namespace SimpleFirewall
             pnl.Controls.Add(MakeHeader("General", y))
             y += 34
 
-            ' ----- start with Windows -----
-            chkStartup.Text = "Start Simple Firewall when I sign in to Windows"
-            chkStartup.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkStartup.AutoSize = True
-            chkStartup.Location = New Point(22, y)
-            chkStartup.Checked = startupEnabled OrElse settings.BlockUntilStart
-            pnl.Controls.Add(chkStartup)
-            _startupNote = MakeNote(StartupNoteText, y + 24, 40)
-            pnl.Controls.Add(_startupNote)
-            y += 70
-
-            chkRestart.Text = "Restart Simple Firewall if something else closes it"
-            chkRestart.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkRestart.AutoSize = True
-            chkRestart.Location = New Point(22, y)
-            chkRestart.Checked = settings.RestartIfClosed
-            pnl.Controls.Add(chkRestart)
-            pnl.Controls.Add(MakeNote("If it is ended from Task Manager, by another program or by a crash, a small background service starts it " &
-                                      "again within a few seconds and you are told. Exit from the tray menu is not affected. Needs ""Start with Windows"".", y + 24, 40))
+            _startupNote = AddOption(pnl, chkStartup, "Start Simple Firewall when I sign in to Windows",
+                                     startupEnabled OrElse settings.BlockUntilStart, StartupNoteText, y)
+            AddOption(pnl, chkRestart, "Restart Simple Firewall if something else closes it", settings.RestartIfClosed,
+                      "If Task Manager or another program ends it, it starts again and tells you.", y)
             AddHandler chkStartup.CheckedChanged, Sub() chkRestart.Enabled = chkStartup.Checked
             chkRestart.Enabled = chkStartup.Checked
-            y += 70
 
-            ' ----- theme -----
             pnl.Controls.Add(MakeLabel("Theme", y))
             cboTheme.DropDownStyle = ComboBoxStyle.DropDownList
             cboTheme.Items.AddRange({"Follow Windows", "Light", "Dark"})
@@ -113,26 +96,13 @@ Namespace SimpleFirewall
             pnl.Controls.Add(cboTheme)
             y += 62
 
-            ' ----- usage + history -----
-            chkTrack.Text = "Track data usage per app"
-            chkTrack.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkTrack.AutoSize = True
-            chkTrack.Location = New Point(22, y)
-            chkTrack.Checked = settings.TrackUsage
-            pnl.Controls.Add(chkTrack)
-            pnl.Controls.Add(MakeNote("Uses Windows kernel network tracing to count bytes sent and received by each program (Data usage tab).", y + 24, 40))
-            y += 70
-
-            chkMonitor.Text = "Record connection history"
-            chkMonitor.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkMonitor.AutoSize = True
-            chkMonitor.Location = New Point(22, y)
-            chkMonitor.Checked = settings.MonitorConnections
-            pnl.Controls.Add(chkMonitor)
-            pnl.Controls.Add(MakeNote("Lists new connections in the Connections tab and saves them to connections.csv. Off by default; nothing is saved while it is off.", y + 24, 40))
-            y += 76
+            AddOption(pnl, chkTrack, "Track data usage per app", settings.TrackUsage,
+                      "Shows how much each app downloads and uploads (Data usage tab).", y)
+            AddOption(pnl, chkMonitor, "Record connection history", settings.MonitorConnections,
+                      "Keeps a list of connections in the Connections tab and saves it to a file.", y)
 
             ' ----- popups -----
+            y += 6
             pnl.Controls.Add(MakeHeader("Popups", y))
             y += 34
             pnl.Controls.Add(MakeLabel("If I don't answer a popup", y))
@@ -152,35 +122,19 @@ Namespace SimpleFirewall
             pnl.Controls.Add(cboTimeoutAction)
             y += 66
 
-            chkAutoMs.Text = "Auto-allow outgoing connections of Microsoft-signed apps"
-            chkAutoMs.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkAutoMs.AutoSize = True
-            chkAutoMs.Location = New Point(22, y)
-            chkAutoMs.Checked = settings.AutoAllowMicrosoft
-            pnl.Controls.Add(chkAutoMs)
-            pnl.Controls.Add(MakeNote("The signature is verified first. Incoming connections and tools that malware often abuses " &
-                                      "(PowerShell, cmd, certutil, rundll32, ...) still ask. Makes Strict mode usable out of the box.", y + 24, 56))
-            y += 88
+            AddOption(pnl, chkAutoMs, "Auto-allow Microsoft-signed apps", settings.AutoAllowMicrosoft,
+                      "Windows' own programs go online without a popup. Risky tools still ask.", y)
 
             ' ----- updates -----
+            y += 6
             pnl.Controls.Add(MakeHeader("Updates", y))
             y += 34
-            chkAutoCheck.Text = "Check for updates automatically"
-            chkAutoCheck.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkAutoCheck.AutoSize = True
-            chkAutoCheck.Location = New Point(22, y)
-            chkAutoCheck.Checked = settings.AutoCheckUpdates
-            pnl.Controls.Add(chkAutoCheck)
-            pnl.Controls.Add(MakeNote("Looks at the GitHub releases of " & Updater.Repo & " at startup and every few hours. You are told when a new version exists.", y + 24, 40))
-            y += 70
-            chkAutoInstall.Text = "Install updates automatically, without asking"
-            chkAutoInstall.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkAutoInstall.AutoSize = True
-            chkAutoInstall.Location = New Point(22, y)
-            chkAutoInstall.Checked = settings.AutoInstallUpdates
-            pnl.Controls.Add(chkAutoInstall)
-            pnl.Controls.Add(MakeNote("Only installs a download whose SHA-256 matches the checksum published with the release. The program restarts to update.", y + 24, 40))
-            y += 70
+            AddOption(pnl, chkAutoCheck, "Check for updates automatically", settings.AutoCheckUpdates,
+                      "Checks GitHub when the app starts and every few hours.", y)
+            AddOption(pnl, chkAutoInstall, "Install updates automatically, without asking", settings.AutoInstallUpdates,
+                      "Only signed, verified updates. The app restarts to update.", y)
+            pnl.Controls.Add(MakeNote("Version " & Updater.CurrentVersion().ToString(3) & " - " & SelfCheck.Describe(), y, 22))
+            y += 28
             Dim btnCheckNow As New Button() With {.Text = "Check now", .Location = New Point(42, y), .Width = 130}
             UiTheme.StyleButton(btnCheckNow, ButtonKind.Neutral)
             AddHandler btnCheckNow.Click, Sub()
@@ -190,64 +144,31 @@ Namespace SimpleFirewall
                                               Close()
                                           End Sub
             pnl.Controls.Add(btnCheckNow)
-            pnl.Controls.Add(MakeNote("Current version: " & Updater.CurrentVersion().ToString(3) & " - " & SelfCheck.Describe(), y + 6, 24))
-            y += 58
+            y += 52
 
-            ' ----- lockdown -----
+            ' ----- protection -----
             pnl.Controls.Add(MakeHeader("Protection", y))
             y += 34
-            chkLockdown.Text = "Block all network traffic until Simple Firewall has started"
-            chkLockdown.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkLockdown.AutoSize = True
-            chkLockdown.Location = New Point(22, y)
-            chkLockdown.Checked = settings.BlockUntilStart
+            AddOption(pnl, chkLockdown, "Lockdown: block all traffic while Simple Firewall isn't running", settings.BlockUntilStart,
+                      "Covers startup, crashes and shutdown. Needs Start with Windows.", y)
             AddHandler chkLockdown.CheckedChanged, AddressOf OnLockdownChanged
-            pnl.Controls.Add(chkLockdown)
-            pnl.Controls.Add(MakeNote("Adds two block-everything rules that stay active whenever this app is not running (after boot, after it is closed, at shutdown). " &
-                                  "The app lifts them as soon as it starts. Needs 'Start with Windows'.", y + 24, 56))
-            y += 86
 
             Dim lblWarn As New Label() With {
-                .Text = "Warning: if the app cannot start (deleted, moved, crashing) you will have no network access. To recover, start the app manually or run in an administrator terminal:" &
-                        vbCrLf & "netsh advfirewall firewall delete rule name=""VBFW Lockdown (Outbound)""" &
-                        vbCrLf & "netsh advfirewall firewall delete rule name=""VBFW Lockdown (Inbound)""",
-                .Tag = "warn", .Location = New Point(42, y), .Size = New Size(540, 92),
+                .Text = "If the app can't start, you'll have no internet. To fix it, start Simple Firewall, or run as administrator:" &
+                        vbCrLf & "netsh advfirewall firewall delete rule name=""VBFW Lockdown (Outbound)""",
+                .Tag = "warn", .Location = New Point(42, y - 4), .Size = New Size(540, 52),
                 .Padding = New Padding(8, 6, 8, 6), .Font = New Font("Segoe UI", 8.5F)
             }
             pnl.Controls.Add(lblWarn)
-            y += 104
+            y += 60
 
-            chkAlerts.Text = "Alert me when other programs change firewall rules or settings"
-            chkAlerts.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkAlerts.AutoSize = True
-            chkAlerts.Location = New Point(22, y)
-            chkAlerts.Checked = settings.AlertOnFirewallChanges
-            pnl.Controls.Add(chkAlerts)
-            pnl.Controls.Add(MakeNote("Watches the Windows Firewall log. You are warned if something else turns the firewall off, deletes all rules, or edits rules that Simple Firewall manages.", y + 24, 40))
-            y += 76
-
-            chkSelfHeal.Text = "Undo rule changes made by other programs"
-            chkSelfHeal.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkSelfHeal.AutoSize = True
-            chkSelfHeal.Location = New Point(22, y)
-            chkSelfHeal.Checked = settings.SelfHealRules
-            pnl.Controls.Add(chkSelfHeal)
-            pnl.Controls.Add(MakeNote("If another program deletes or changes the rules Simple Firewall manages, they are put back (a backup is made first). " &
-                                      "Turn this off if you edit these rules yourself in Windows Firewall settings.", y + 24, 40))
-            y += 76
-
-            chkAskUnsigned.Text = "Ask again when an allowed unsigned program changes"
-            chkAskUnsigned.Font = New Font("Segoe UI Semibold", 9.5F)
-            chkAskUnsigned.AutoSize = True
-            chkAskUnsigned.Location = New Point(22, y)
-            chkAskUnsigned.Checked = settings.AskWhenUnsignedAppChanges
-            pnl.Controls.Add(chkAskUnsigned)
-            pnl.Controls.Add(MakeNote("Allowed programs are watched: an update signed by the same publisher is accepted silently; a different publisher " &
-                                      "or a missing or broken signature is always blocked and asked about. Unsigned programs can't be told apart from a replaced file, so they are asked about when this is on.", y + 24, 56))
-            y += 92
-
-            pnl.Controls.Add(MakeNote("Program used for startup: " & StartupManager.LaunchTarget(), y, 34))
-            y += 44
+            AddOption(pnl, chkAlerts, "Alert me when other programs change the firewall", settings.AlertOnFirewallChanges,
+                      "Warns you if something turns the firewall off or edits its rules.", y)
+            AddOption(pnl, chkSelfHeal, "Undo rule changes made by other programs", settings.SelfHealRules,
+                      "Puts back rules another program deleted or changed.", y)
+            AddOption(pnl, chkAskUnsigned, "Ask again when an allowed unsigned app changes", settings.AskWhenUnsignedAppChanges,
+                      "Signed apps updated by the same publisher never ask.", y)
+            y += 10
 
             AddHandler btnOk.Click, Sub()
                                         SaveFields()
@@ -292,6 +213,20 @@ Namespace SimpleFirewall
             Return New Label() With {.Text = text, .AutoSize = True, .Location = New Point(22, y), .Font = New Font("Segoe UI Semibold", 9.0F)}
         End Function
 
+        ' A setting: bold checkbox with one short line under it. Moves y down.
+        Private Shared Function AddOption(pnl As Panel, chk As CheckBox, text As String, checked As Boolean, note As String, ByRef y As Integer) As Label
+            chk.Text = text
+            chk.Font = New Font("Segoe UI Semibold", 9.5F)
+            chk.AutoSize = True
+            chk.Location = New Point(22, y)
+            chk.Checked = checked
+            pnl.Controls.Add(chk)
+            Dim lbl As Label = MakeNote(note, y + 24, 22)
+            pnl.Controls.Add(lbl)
+            y += 56
+            Return lbl
+        End Function
+
         Private Shared Function MakeNote(text As String, y As Integer, height As Integer) As Label
             Return New Label() With {.Text = text, .Tag = "muted", .Location = New Point(42, y), .Size = New Size(540, height), .AutoEllipsis = False}
         End Function
@@ -310,7 +245,7 @@ Namespace SimpleFirewall
         Private Sub UpdateStartupLock(lockdownOn As Boolean)
             chkStartup.Enabled = Not lockdownOn
             _startupNote.Text = If(lockdownOn,
-                StartupNoteText & " Locked on while Lockdown (below) is on, because Lockdown needs it.",
+                "Always on while Lockdown (below) is on, because Lockdown needs it.",
                 StartupNoteText)
         End Sub
     End Class

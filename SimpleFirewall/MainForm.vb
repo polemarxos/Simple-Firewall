@@ -147,8 +147,10 @@ Namespace SimpleFirewall
             EnsureSelfRule()
             StartSelfCheck(15000)
 
-            ' the guard service (lockdown and/or the watchdog): make sure it is installed and running
+            ' the guard service (lockdown and/or the watchdog): make sure it is installed and running, then watch it
             ApplyGuardSettings()
+            WatchGuardService()
+            AddHandler Microsoft.Win32.SystemEvents.SessionEnding, Sub() _sessionEnding = True
 
             RefreshAll()
             RestorePopupMode()
@@ -403,12 +405,16 @@ Namespace SimpleFirewall
         End Function
 
         Private _trayFirewallItem As ToolStripMenuItem
+        Private _trayPanicItem As ToolStripMenuItem
+        Private _panic As Boolean
 
         Private Sub BuildTray()
             Dim menu As New ContextMenuStrip()
             menu.Items.Add("Open Simple Firewall", Nothing, Sub() ShowMainWindow())
             _trayFirewallItem = New ToolStripMenuItem("Turn firewall off", Nothing, Sub() OnToggleFirewall(Nothing, EventArgs.Empty))
             menu.Items.Add(_trayFirewallItem)
+            _trayPanicItem = New ToolStripMenuItem("Block all internet now", Nothing, Sub() TogglePanic())
+            menu.Items.Add(_trayPanicItem)
             menu.Items.Add(New ToolStripSeparator())
             menu.Items.Add("Check for updates", Nothing, Sub() CheckForUpdates(True))
             menu.Items.Add("Exit", Nothing, Sub()
@@ -448,7 +454,7 @@ Namespace SimpleFirewall
             If Visible Then
                 MessageBox.Show(Me, message, "Simple Firewall", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Else
-                _tray.ShowBalloonTip(5000, "Simple Firewall", message, ToolTipIcon.Warning)
+                NativeTray.ShowBalloon(_tray, "Simple Firewall", message, True)
             End If
         End Sub
 
@@ -493,7 +499,7 @@ Namespace SimpleFirewall
                 ' keep running in the tray so popups continue to work
                 e.Cancel = True
                 Hide()
-                _tray.ShowBalloonTip(3000, "Simple Firewall", "Still running in the tray. Right-click the icon to exit.", ToolTipIcon.Info)
+                NativeTray.ShowBalloon(_tray, "Simple Firewall", "Still running in the tray. Right-click the icon to exit.")
                 Return
             End If
 
@@ -651,6 +657,80 @@ Namespace SimpleFirewall
             Catch ex As Exception
                 Log.Write("Could not read the known rules", ex)
             End Try
+        End Sub
+
+        ' ---------- panic: block all internet now ----------
+
+        ' Uses the lockdown rules (block everything in and out). The switch is kept in the admin-only folder, so the
+        ' block survives killing or restarting the app; the guard re-arms it while the app is not running.
+        Private Sub TogglePanic()
+            Try
+                If GuardConfig.PanicOn() Then
+                    GuardConfig.SetPanic(False)
+                    _fw.SetLockdown(False)
+                    Log.Write("Panic: internet restored")
+                    NativeTray.ShowBalloon(_tray, "Simple Firewall", "Internet restored.")
+                Else
+                    GuardConfig.SetPanic(True)
+                    _fw.SetLockdown(True)
+                    Log.Write("Panic: all internet blocked")
+                    NativeTray.ShowBalloon(_tray, "Simple Firewall", "All internet is blocked. Use Restore internet in the tray menu to undo.", True)
+                End If
+            Catch ex As Exception
+                Log.Write("Panic button failed", ex)
+                MessageBox.Show(If(Visible, Me, Nothing), ex.Message, "Simple Firewall", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
+            UpdateStatus()
+        End Sub
+
+        ' ---------- the app watches the guard service (no polling: Windows tells us when its process ends) ----------
+
+        Private _guardProc As Process
+        Private _sessionEnding As Boolean
+
+        Private Sub WatchGuardService()
+            If _guardProc IsNot Nothing OrElse Not (GuardConfig.LockdownEnabled() OrElse GuardConfig.WatchdogEnabled()) Then Return
+            Dim pid As Integer = NativeTray.ServiceProcessId(GuardConfig.ServiceName)
+            If pid = 0 Then Return
+            Try
+                Dim p As Process = Process.GetProcessById(pid)
+                p.EnableRaisingEvents = True
+                AddHandler p.Exited, Sub()
+                                         Try
+                                             If Not IsDisposed AndAlso IsHandleCreated Then BeginInvoke(Sub() HandleGuardServiceGone())
+                                         Catch ex As InvalidOperationException
+                                         End Try
+                                     End Sub
+                _guardProc = p
+            Catch ex As Exception
+                Log.Write("Could not watch the guard service", ex)
+            End Try
+        End Sub
+
+        Private Sub HandleGuardServiceGone()
+            _guardProc?.Dispose()
+            _guardProc = Nothing
+            If _exiting OrElse _sessionEnding OrElse Not (GuardConfig.LockdownEnabled() OrElse GuardConfig.WatchdogEnabled()) Then Return
+            Dim gone As DateTime = DateTime.Now
+            ' Windows restarts a crashed or killed service after 5 seconds; a service that was stopped stays stopped
+            Dim t As New System.Windows.Forms.Timer() With {.Interval = 7000}
+            AddHandler t.Tick, Sub()
+                                   t.Stop()
+                                   t.Dispose()
+                                   If _exiting OrElse _sessionEnding Then Return
+                                   If NativeTray.ServiceProcessId(GuardConfig.ServiceName) = 0 Then
+                                       Try
+                                           StartupManager.EnsureGuardInstalled()
+                                       Catch ex As Exception
+                                           Log.Write("Could not start the guard service again", ex)
+                                       End Try
+                                   End If
+                                   Log.Write("SECURITY ALERT: the guard service was stopped or ended by another program; it was started again")
+                                   ShowProblem($"The Simple Firewall background service was stopped by another program at {gone:HH:mm}. It was started again." &
+                                               vbCrLf & vbCrLf & "If you didn't do this yourself, something on this PC tried to switch off your protection.")
+                                   WatchGuardService()
+                               End Sub
+            t.Start()
         End Sub
 
         ' Windows keeps old program icons in a cache (notifications, Start menu, taskbar). After an update - also of the
@@ -849,8 +929,10 @@ Namespace SimpleFirewall
             Try
                 Dim isOn As Boolean = _fw.IsFirewallEnabled()
                 _firewallOn = isOn
-                pillStatus.Text = If(isOn, "Firewall ON", "Firewall OFF")
-                pillStatus.PillColor = If(isOn, UiTheme.Green, UiTheme.Red)
+                _panic = GuardConfig.PanicOn()
+                pillStatus.Text = If(_panic, "Internet BLOCKED", If(isOn, "Firewall ON", "Firewall OFF"))
+                pillStatus.PillColor = If(isOn AndAlso Not _panic, UiTheme.Green, UiTheme.Red)
+                If _trayPanicItem IsNot Nothing Then _trayPanicItem.Text = If(_panic, "Restore internet", "Block all internet now")
                 btnFwToggle.Text = If(isOn, "Turn off", "Turn on")
                 If _trayFirewallItem IsNot Nothing Then _trayFirewallItem.Text = If(isOn, "Turn firewall off", "Turn firewall on")
             Catch
@@ -865,7 +947,7 @@ Namespace SimpleFirewall
 
         ''' <summary>Tray icon shows the state: grey with a red slash when the firewall is off, an amber dot while a popup waits.</summary>
         Private Sub UpdateTrayIcon()
-            Dim state As String = If(Not _firewallOn, "tray-off.ico", If(_pending.Count > 0, "tray-alert.ico", "app.ico"))
+            Dim state As String = If(Not _firewallOn OrElse _panic, "tray-off.ico", If(_pending.Count > 0, "tray-alert.ico", "app.ico"))
             If state = _trayState Then Return
             _trayState = state
             _tray.Icon = UiTheme.TrayIcon(state)
@@ -1228,8 +1310,7 @@ Namespace SimpleFirewall
                         "Turn the firewall off", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
                 _fw.SetFirewallEnabled(turnOn)
                 UpdateStatus()
-                If Not Visible Then _tray.ShowBalloonTip(3000, "Simple Firewall", If(turnOn, "The firewall is on.", "The firewall is OFF."),
-                                                        If(turnOn, ToolTipIcon.Info, ToolTipIcon.Warning))
+                If Not Visible Then NativeTray.ShowBalloon(_tray, "Simple Firewall", If(turnOn, "The firewall is on.", "The firewall is OFF."), Not turnOn)
             Catch ex As Exception
                 MessageBox.Show(If(Visible, Me, Nothing), ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try
@@ -1331,6 +1412,7 @@ Namespace SimpleFirewall
 
         Private Sub OnExpireTick(sender As Object, e As EventArgs)
             ' the app can stay in the tray for days: check hourly whether the daily rule backup is due
+            WatchGuardService()          ' does nothing while it is already watched
             If DateTime.Now >= _nextDailyCheck Then
                 _nextDailyCheck = DateTime.Now.AddHours(1)
                 RuleBackups.DailyIfDue(_fw)
@@ -1372,10 +1454,11 @@ Namespace SimpleFirewall
                         StartupManager.EnableBootArm()
                     Else
                         StartupManager.DisableBootArm()
-                        _fw.RemoveLockdownRules()
+                        If Not GuardConfig.PanicOn() Then _fw.RemoveLockdownRules()
                     End If
                     _settings.RestartIfClosed = dlg.RestartIfClosed
                     If dlg.RestartIfClosed AndAlso dlg.StartWithWindows Then StartupManager.EnableWatchdog() Else StartupManager.DisableWatchdog()
+                    WatchGuardService()
 
                     _settings.BlockUntilStart = dlg.BlockUntilStart
                     _settings.Theme = dlg.ThemeIndex
@@ -1719,7 +1802,7 @@ Namespace SimpleFirewall
             Dim names As List(Of String) = _autoNames.Distinct().ToList()
             _autoNames.Clear()
             Dim shown As String = String.Join(", ", names.Take(4)) & If(names.Count > 4, $" and {names.Count - 4} more", "")
-            _tray.ShowBalloonTip(4000, "Simple Firewall", $"Allowed {names.Count} Microsoft-signed app(s): {shown}", ToolTipIcon.Info)
+            NativeTray.ShowBalloon(_tray, "Simple Firewall", $"Allowed {names.Count} Microsoft-signed app(s): {shown}")
             _flash = $"Auto-allowed {names.Count} Microsoft-signed app(s)"
             LoadRules()
         End Sub
@@ -1847,7 +1930,7 @@ Namespace SimpleFirewall
                 End If
             End If
             If text.Length > 250 Then text = text.Substring(0, 247) & "..."
-            _tray.ShowBalloonTip(12000, "Simple Firewall - security alert", text, ToolTipIcon.Warning)
+            NativeTray.ShowBalloon(_tray, "Simple Firewall - security alert", text, True)
             _flash = text
             If _alertNeedsRefresh Then
                 _alertNeedsRefresh = False
@@ -1902,7 +1985,7 @@ Namespace SimpleFirewall
                 If _settings.LastNotifiedVersion <> info.Version.ToString() Then
                     _settings.LastNotifiedVersion = info.Version.ToString()
                     _settings.Save()
-                    _tray.ShowBalloonTip(6000, "Simple Firewall", $"Version {info.Version.ToString(3)} is available.", ToolTipIcon.Info)
+                    NativeTray.ShowBalloon(_tray, "Simple Firewall", $"Version {info.Version.ToString(3)} is available.")
                 End If
 
                 If manual Then
@@ -1953,7 +2036,7 @@ Namespace SimpleFirewall
                     Log.Write("Update download failed", ex)
                     lblUpdate.Text = label
                     If auto Then
-                        _tray.ShowBalloonTip(6000, "Simple Firewall", "The update could not be downloaded: " & ex.Message, ToolTipIcon.Warning)
+                        NativeTray.ShowBalloon(_tray, "Simple Firewall", "The update could not be downloaded: " & ex.Message, True)
                     Else
                         MessageBox.Show(Me, ex.Message, "Update failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
                     End If
@@ -1963,7 +2046,7 @@ Namespace SimpleFirewall
                 If Not prepared.Verified Then
                     lblUpdate.Text = label
                     If auto Then
-                        _tray.ShowBalloonTip(8000, "Simple Firewall", "An update is available, but this release has no published checksum, so it was not installed automatically. Click the update label to install it manually.", ToolTipIcon.Warning)
+                        NativeTray.ShowBalloon(_tray, "Simple Firewall", "An update is available, but this release has no published checksum, so it was not installed automatically. Click the update label to install it manually.", True)
                         Return
                     End If
                     If MessageBox.Show(Me, "This release does not publish a SHA-256 checksum, so the download could not be verified." & vbCrLf & vbCrLf & "Install it anyway?",
