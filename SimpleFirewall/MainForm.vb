@@ -1774,6 +1774,13 @@ Namespace SimpleFirewall
                 AutoAllow(info, Not FileTrust.IsProtectedLocation(info.Path, FileTrust.ProtectedRoots()))
             Else
                 If FileTrust.MayBeRemembered(info.Path, _settings.RememberedMicrosoftApps) Then
+                    If Not File.Exists(info.Path) Then
+                        ' a remembered app's copy that was deleted before it could be checked: nothing to allow or block
+                        Log.Write("Remembered name, but " & info.Path & " was already deleted: not asking")
+                        _pending.Remove(info.Key)
+                        UpdateTrayIcon()
+                        Return
+                    End If
                     Log.Write("Remembered name but no match for " & info.Path & " (key " & FileTrust.RememberKey(info.Path, tr) &
                               ", signature " & If(tr Is Nothing, "?", tr.Status) & ")")
                 End If
@@ -1848,6 +1855,19 @@ Namespace SimpleFirewall
             Dim session As Boolean = False
             DurationHelper.Resolve(duration, expires, session)
 
+            ' before creating the rule: if the program is already gone (Temp copies often are), the rule can't be made,
+            ' but the answer should still be remembered
+            If allow AndAlso Not d.TimedOut AndAlso duration = RuleDuration.Always AndAlso Not info.Inbound Then
+                RememberMicrosoftApp(info)
+            End If
+
+            If Not info.IsStorePackage AndAlso d.ChosenServices.Count = 0 AndAlso Not File.Exists(info.Path) Then
+                ' nothing to make a rule for: the next copy runs from a new path and is checked again then
+                Log.Write("No rule for " & info.Path & ": the program no longer exists")
+                _flash = $"{info.DisplayName}: {If(allow, "allowed", "blocked")} ({Tr("program already closed")})"
+                Return
+            End If
+
             Try
                 Dim directions As New List(Of Boolean)
                 directions.Add(info.Inbound)
@@ -1874,9 +1894,6 @@ Namespace SimpleFirewall
                     End If
                 Next
                 _flash = $"{info.DisplayName}: {If(allow, "allowed", "blocked")}{If(d.TimedOut, " (no answer)", "")}"
-                If allow AndAlso Not d.TimedOut AndAlso duration = RuleDuration.Always AndAlso Not info.Inbound Then
-                    RememberMicrosoftApp(info)
-                End If
                 LoadRules()
             Catch ex As Exception
                 Log.Write("Could not create a rule from the toast", ex)
@@ -1894,7 +1911,11 @@ Namespace SimpleFirewall
             Task.Run(Sub()
                          Dim key As String = ""
                          Try
-                             key = FileTrust.RememberKey(programPath, FileTrust.Verify(programPath))   ' cached after the popup
+                             ' the check made when the popup appeared; a fresh one only if there was none (and the file is still there)
+                             Dim tr As TrustResult = If(FileTrust.LastKnown(programPath),
+                                                        If(File.Exists(programPath), FileTrust.Verify(programPath), Nothing))
+                             key = FileTrust.RememberKey(programPath, tr)
+                             If key = "" Then Log.Write("Not remembered (no verified Microsoft signature on record): " & programPath)
                          Catch ex As Exception
                              Log.Write("Could not check " & programPath, ex)
                          End Try
@@ -1937,9 +1958,14 @@ Namespace SimpleFirewall
                 _autoTimer.Stop()
                 _autoTimer.Start()       ' one summary notification after the burst is over
             Catch ex As Exception
-                Log.Write("Auto-allow failed for " & info.Path, ex)
-                QueueForToast(info)      ' fall back to asking
-                Return
+                If Not File.Exists(info.Path) AndAlso info.Services.Count = 0 Then
+                    ' already verified and allowed, but the program closed and was deleted (Temp copies): nothing to do
+                    Log.Write("Auto-allowed " & info.Path & ", but it was already deleted: no rule needed")
+                Else
+                    Log.Write("Auto-allow failed for " & info.Path, ex)
+                    QueueForToast(info)      ' fall back to asking
+                    Return
+                End If
             End Try
             _pending.Remove(info.Key)
             UpdateTrayIcon()

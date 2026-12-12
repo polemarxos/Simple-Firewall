@@ -45,5 +45,18 @@ Public Class RememberTests
     Public Sub RiskyTools_AreNeverRemembered(fileName As String, original As String)
         Assert.Equal("", FileTrust.RememberKey(TempCopy("a", fileName), Ms(original)))
     End Sub
+    <Fact>
+    Public Sub LastKnown_SurvivesDeletedFile()
+        Dim dir = Path.Combine(Path.GetTempPath(), "sfw-lk-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(dir)
+        Dim exe = Path.Combine(dir, "BackgroundDownload.exe")
+        File.WriteAllBytes(exe, {1, 2, 3})
+        Dim first = FileTrust.Verify(exe)            ' unsigned here, but the check is on record
+        File.Delete(exe)
+        Directory.Delete(dir)
+        Assert.Same(first, FileTrust.LastKnown(exe))
+        Assert.Same(first, FileTrust.LastKnown(exe.ToUpperInvariant()))
+        Assert.Null(FileTrust.LastKnown(Path.Combine(dir, "other.exe")))
+    End Sub
 End Class
 End Namespace

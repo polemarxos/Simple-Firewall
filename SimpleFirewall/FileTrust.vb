@@ -37,6 +37,7 @@ Namespace SimpleFirewall
 
         Private ReadOnly _cache As New ConcurrentDictionary(Of String, Lazy(Of TrustResult))()
         Private ReadOnly _gate As New SemaphoreSlim(2)
+        Private ReadOnly _lastByPath As New ConcurrentDictionary(Of String, TrustResult)()
         Private Const MaxHashBytes As Long = 200L * 1024 * 1024
 
         ' Microsoft-signed tools that malware commonly abuses: never auto-allowed, always ask.
@@ -193,7 +194,18 @@ Namespace SimpleFirewall
             Catch ex As Exception
                 Log.Write("File check failed for " & programPath, ex)
             End Try
+            _lastByPath(programPath.ToLowerInvariant()) = res     ' the file existed when checked
             Return res
+        End Function
+
+        ''' <summary>
+        ''' The last full check of a file at this path, even if the file has been deleted since (programs that run from
+        ''' Temp are often gone by the time you answer the popup). Nothing if it was never checked.
+        ''' </summary>
+        Public Function LastKnown(programPath As String) As TrustResult
+            Dim res As TrustResult = Nothing
+            If programPath IsNot Nothing AndAlso _lastByPath.TryGetValue(programPath.ToLowerInvariant(), res) Then Return res
+            Return Nothing
         End Function
 
         Private Sub CheckSignature(programPath As String, res As TrustResult)

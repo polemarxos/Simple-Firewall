@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.12.1
+
+- Fixed: allowing Visual Studio's BackgroundDownload.exe (and similar Temp apps) still wasn't remembered. Visual
+  Studio deletes the file as soon as it finishes, so by the time you clicked Allow it was gone, the rule failed and
+  the answer was lost. The answer is now remembered from the check made when the popup appeared, and a copy that's
+  already deleted no longer brings up a popup or an error
+
 ## 2.12.0
 
 - New *About* window (button at the top right, and in the tray menu): version, author, GitHub links and a link to
