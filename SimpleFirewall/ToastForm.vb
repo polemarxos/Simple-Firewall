@@ -257,7 +257,11 @@ Namespace SimpleFirewall
             Dim color As Color
             Select Case t.Status
                 Case "Valid"
-                    If t.IsMicrosoft Then
+                    If t.IsMicrosoft AndAlso FileTrust.RememberKey(Info.Path, t) <> "" AndAlso
+                       Not FileTrust.IsProtectedLocation(Info.Path, FileTrust.ProtectedRoots()) Then
+                        ' e.g. Visual Studio's downloader, which runs from a new Temp folder each time
+                        text = ChrW(&H2713) & "  " & Tr("Microsoft, verified - Allow once and it won't ask again")
+                    ElseIf t.IsMicrosoft Then
                         text = ChrW(&H2713) & "  " & Tr("Microsoft Corporation - verified signature")
                     Else
                         text = ChrW(&H2713) & "  " & Tr("Signed by {0} - valid signature", If(t.Publisher <> "", t.Publisher, Tr("(unknown)")))

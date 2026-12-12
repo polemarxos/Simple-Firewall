@@ -1749,6 +1749,10 @@ Namespace SimpleFirewall
                 ' expires after a day instead of piling up
                 AutoAllow(info, Not FileTrust.IsProtectedLocation(info.Path, FileTrust.ProtectedRoots()))
             Else
+                If FileTrust.MayBeRemembered(info.Path, _settings.RememberedMicrosoftApps) Then
+                    Log.Write("Remembered name but no match for " & info.Path & " (key " & FileTrust.RememberKey(info.Path, tr) &
+                              ", signature " & If(tr Is Nothing, "?", tr.Status) & ")")
+                End If
                 QueueForToast(info)
             End If
         End Sub

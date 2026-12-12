@@ -430,7 +430,8 @@ Namespace SimpleFirewall
             {"These could not be undone, because the saved copy was changed or deleted too:", "Αυτά δεν αναιρέθηκαν, γιατί άλλαξε ή διαγράφηκε και το αποθηκευμένο αντίγραφο:"},
             {"Check them in Settings, and scan your PC for malware.", "Ελέγξτε τα στις Ρυθμίσεις και σαρώστε τον υπολογιστή για κακόβουλο λογισμικό."},
             {"Another program changed or deleted {0}. Simple Firewall put it back.", "Άλλο πρόγραμμα άλλαξε ή διέγραψε: {0}. Το Simple Firewall το επανέφερε."},
-            {"Another program keeps changing {0}. Simple Firewall stopped putting it back. Scan your PC for malware.", "Άλλο πρόγραμμα αλλάζει συνέχεια: {0}. Το Simple Firewall σταμάτησε την επαναφορά. Σαρώστε τον υπολογιστή για κακόβουλο λογισμικό."}
+            {"Another program keeps changing {0}. Simple Firewall stopped putting it back. Scan your PC for malware.", "Άλλο πρόγραμμα αλλάζει συνέχεια: {0}. Το Simple Firewall σταμάτησε την επαναφορά. Σαρώστε τον υπολογιστή για κακόβουλο λογισμικό."},
+            {"Microsoft, verified - Allow once and it won't ask again", "Microsoft, επαληθευμένο - επιτρέψτε το μία φορά και δεν θα ξαναρωτήσει"}
         }
     End Module
 End Namespace

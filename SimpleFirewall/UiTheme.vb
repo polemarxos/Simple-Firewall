@@ -313,6 +313,12 @@ Namespace SimpleFirewall
                 HookNative(c)
             ElseIf TypeOf c Is CheckBox OrElse TypeOf c Is RadioButton Then
                 c.ForeColor = RoleColor(role)
+            ElseIf TypeOf c Is LinkLabel Then
+                ' the default link blue is almost invisible on the dark theme
+                Dim lnk = DirectCast(c, LinkLabel)
+                lnk.LinkColor = Pick(Color.FromArgb(37, 99, 235), Color.FromArgb(96, 165, 250))
+                lnk.ActiveLinkColor = Pick(Color.FromArgb(29, 78, 216), Color.FromArgb(147, 197, 253))
+                lnk.VisitedLinkColor = lnk.LinkColor
             ElseIf TypeOf c Is Label Then
                 If role = "warn" Then
                     c.BackColor = BlockBadgeBack

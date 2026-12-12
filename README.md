@@ -49,7 +49,8 @@ others) always ask, even when someone renames them.
 
 Some Microsoft programs run from a new Temp folder every time (Visual Studio's BackgroundDownload.exe, for example),
 so they would ask on every run. When you allow one of these with *Always*, Simple Firewall remembers it and lets later
-copies through, as long as they have the same name and a valid Microsoft signature. Their rules expire after a day so
+copies through, as long as they have the same name and a valid Microsoft signature (the popup says so for these
+apps). Their rules expire after a day so
 the list doesn't fill up with old Temp folders. *Forget remembered apps* in Settings clears the list.
 
 *Block risky tools...* (next to *+ Add rule*) blocks internet access for the Windows tools malware likes

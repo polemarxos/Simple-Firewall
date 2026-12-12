@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.11.1
+
+- The popup tells you when one Allow is enough (Microsoft apps that run from a new Temp folder each time)
+- Links (*More options* and others) are readable on the dark theme
+
 ## 2.11.0
 
 - Settings protection: if another program changes or deletes the settings or the list of allowed apps while
