@@ -132,7 +132,7 @@ Namespace SimpleFirewall
                 Select Case verdict
                     Case ExeVerdict.Unchanged, ExeVerdict.AcceptedUpdate
                         If verdict = ExeVerdict.AcceptedUpdate Then
-                            Log.Write($"Accepted update of {programPath} ({old.FileVersion} -> {tr.Version}, {If(tr.Publisher <> "", tr.Publisher, tr.Status)})")
+                            Log.Write($"Accepted update of {programPath} ({If(old.FileVersion <> "", old.FileVersion, "no version")} -> {If(tr.Version <> "", tr.Version, "no version")}, {If(tr.Publisher <> "", tr.Publisher, tr.Status)})")
                         End If
                         Store(fresh)
                     Case ExeVerdict.Suspicious

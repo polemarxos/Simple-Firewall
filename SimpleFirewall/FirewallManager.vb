@@ -419,9 +419,37 @@ Namespace SimpleFirewall
             ' no duplicates; and remove the opposite action for the same target (otherwise Block always wins)
             RemoveRule(name)
             RemoveRule(oppositeName)
-            ' rules made by older versions have names that can't be rebuilt, so also match them by target and direction
-            RemoveOurRulesFor(p, program, service, packageSid, inbound)
+            ' rules made by older versions have names that can't be rebuilt, so also match them by target and direction.
+            ' Reading the rule list can fail with 0x80071130 "Fast Cache data not found" (a Windows rule for an app
+            ' package that's no longer installed): the new rule is still added, only this clean-up is skipped.
+            Try
+                RemoveOurRulesFor(p, program, service, packageSid, inbound)
+            Catch ex As Exception
+                Log.Write("Could not read the rule list to remove old duplicates (rule is still added)", ex)
+            End Try
 
+            ' Windows sometimes refuses with the same error for a moment: try once more before giving up
+            For attempt = 1 To 2
+                Try
+                    AddRuleOnce(p, name, description, program, service, packageSid, inbound, allow)
+                    Exit For
+                Catch ex As Exception When attempt = 1 AndAlso IsAppDataError(ex)
+                    Log.Write("Windows Firewall refused the rule for a moment, trying again", ex)
+                    Threading.Thread.Sleep(500)
+                    p = Policy()
+                End Try
+            Next
+            InvalidateCache()
+        End Sub
+
+        ''' <summary>0x80071130 "Fast Cache data not found" and its relatives (Windows' app package data).</summary>
+        Friend Shared Function IsAppDataError(ex As Exception) As Boolean
+            Dim h As Integer = ex.HResult
+            Return h >= &H80071130 AndAlso h <= &H80071134
+        End Function
+
+        Private Sub AddRuleOnce(p As Object, name As String, description As String, program As String, service As String,
+                                packageSid As String, inbound As Boolean, allow As Boolean)
             Dim rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule"))
             rule.Name = name
             rule.Description = description
@@ -435,7 +463,6 @@ Namespace SimpleFirewall
             rule.Profiles = PROFILES_ALL
             rule.Enabled = True
             p.Rules.Add(rule)
-            InvalidateCache()
         End Sub
 
         Public Sub AddRule(programPath As String, inbound As Boolean, allow As Boolean,

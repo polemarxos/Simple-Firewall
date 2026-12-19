@@ -20,7 +20,7 @@ Namespace SimpleFirewall
                         File.Delete(f)
                     End If
                     Dim line As String = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") & "  " & message
-                    If ex IsNot Nothing Then line &= "  [" & ex.GetType().Name & ": " & ex.Message & "]"
+                    If ex IsNot Nothing Then line &= "  [" & ex.GetType().Name & " 0x" & ex.HResult.ToString("X8") & ": " & ex.Message.Trim() & "]"
                     File.AppendAllText(f, line & vbCrLf)
                 End SyncLock
             Catch

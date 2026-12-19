@@ -902,7 +902,7 @@ Namespace SimpleFirewall
         End Sub
 
         Private Sub AfterSelfCheck(r As SelfCheckResult)
-            Log.Write("Self check: " & SelfCheck.Describe())
+            Log.Write("Self check: " & SelfCheck.Result.ToString())      ' the log stays in English
             If r <> SelfCheckResult.Modified Then Return
             _selfBlocked = True
             Try
@@ -1917,7 +1917,9 @@ Namespace SimpleFirewall
                              Dim tr As TrustResult = If(FileTrust.LastKnown(programPath),
                                                         If(File.Exists(programPath), FileTrust.Verify(programPath), Nothing))
                              key = FileTrust.RememberKey(programPath, tr)
-                             If key = "" Then Log.Write("Not remembered (no verified Microsoft signature on record): " & programPath)
+                             If key = "" AndAlso tr IsNot Nothing AndAlso tr.IsMicrosoft Then
+                                 Log.Write("Not remembered (a risky tool, or no file name): " & programPath)
+                             End If
                          Catch ex As Exception
                              Log.Write("Could not check " & programPath, ex)
                          End Try
@@ -1963,6 +1965,10 @@ Namespace SimpleFirewall
                 If Not File.Exists(info.Path) AndAlso info.Services.Count = 0 Then
                     ' already verified and allowed, but the program closed and was deleted (Temp copies): nothing to do
                     Log.Write("Auto-allowed " & info.Path & ", but it was already deleted: no rule needed")
+                ElseIf FirewallManager.IsAppDataError(ex) Then
+                    ' your settings already allow this app; asking you wouldn't help, Windows would refuse your Allow
+                    ' the same way. It's tried again at its next connection.
+                    Log.Write("Auto-allow: Windows Firewall refused the rule for " & info.Path & ", will try again next time (not asking)", ex)
                 Else
                     Log.Write("Auto-allow failed for " & info.Path, ex)
                     QueueForToast(info)      ' fall back to asking

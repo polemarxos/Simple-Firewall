@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.13.2
+
+- Fixed: apps you had already allowed (like Visual Studio's BackgroundDownload.exe) could still bring up a popup.
+  Windows Firewall sometimes refuses a new rule with error 0x80071130 "Fast Cache data not found". The app now
+  tries once more, still adds the rule if only the duplicate clean-up fails, and doesn't ask you about an app your
+  settings already allow
+- Log: error codes are written with each error, the self-check line is always in English, no more "Not remembered"
+  lines for normal apps, and "no version" instead of an empty version
+
 ## 2.13.1
 
 - Fixed "403 (rate limit exceeded)" when checking for updates. GitHub allows 60 API requests an hour per internet
