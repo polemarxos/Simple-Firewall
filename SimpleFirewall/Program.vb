@@ -21,6 +21,13 @@ Namespace SimpleFirewall
         Public Sub Main(args As String())
             Dim hasArg = Function(name As String) args.Any(Function(a) a.Equals(name, StringComparison.OrdinalIgnoreCase))
 
+            ' ---- layout check on a build machine: draws the LAN tab with made-up devices, touches nothing else ----
+            Dim shot As Integer = Array.FindIndex(args, Function(a) a.Equals("--ui-shot", StringComparison.OrdinalIgnoreCase))
+            If shot >= 0 AndAlso shot + 1 < args.Length Then
+                UiShots.Render(args(shot + 1))
+                Return
+            End If
+
             ' ---- the lockdown guard service (started by the Service Control Manager) ----
             If hasArg("--service") Then
                 If Not hasArg("--no-hardening") Then ProcessHardening.Apply()

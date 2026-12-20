@@ -14,8 +14,21 @@ Namespace SimpleFirewall
 
         Public Event Resolved As EventHandler
 
+        ''' <summary>Names of devices on this network from the LAN tab (Nothing = not one of them).</summary>
+        Public Shared LanNameFor As Func(Of String, String)
+
+        Private Shared Function LanName(ip As String) As String
+            Try
+                Return LanNameFor?.Invoke(ip)
+            Catch
+                Return Nothing
+            End Try
+        End Function
+
         ''' <summary>Cached name only; Nothing = unknown yet (does not start a lookup).</summary>
         Public Function Peek(ip As String) As String
+            Dim lan As String = LanName(ip)
+            If Not String.IsNullOrEmpty(lan) Then Return lan
             Dim v As String = Nothing
             If _cache.TryGetValue(ip, v) Then Return v
             Return Nothing
@@ -24,6 +37,8 @@ Namespace SimpleFirewall
         ''' <summary>Returns the cached name ("" if the address has none) or Nothing while a lookup is running.</summary>
         Public Function Lookup(ip As String) As String
             If String.IsNullOrEmpty(ip) Then Return ""
+            Dim lan As String = LanName(ip)
+            If Not String.IsNullOrEmpty(lan) Then Return lan
             Dim v As String = Nothing
             If _cache.TryGetValue(ip, v) Then Return v
             If ShouldSkip(ip) Then

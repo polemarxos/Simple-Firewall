@@ -69,6 +69,7 @@ Namespace SimpleFirewall
         Private ReadOnly _pageRules As New Panel()
         Private ReadOnly _connections As New ConnectionsPage()
         Private ReadOnly _usagePage As New UsagePage()
+        Private ReadOnly _lanPage As New LanPage()
 
         ' header
         Private ReadOnly pillStatus As New PillLabel()
@@ -138,6 +139,7 @@ Namespace SimpleFirewall
             AddHandler _updateTimer.Tick, AddressOf OnUpdateTick
             AddHandler _fwWatcher.Changed, AddressOf OnFirewallChanged
             AddHandler _alertTimer.Tick, AddressOf OnAlertTimer
+            InitLan()
 
             ApplyTheme()
 
@@ -190,6 +192,7 @@ Namespace SimpleFirewall
 
             _connections.Visible = False
             _usagePage.Visible = False
+            _lanPage.Visible = False
 
             ' ---------- Status bar ----------
             Dim ss As New ClickThroughStatusStrip() With {.SizingGrip = False}
@@ -207,7 +210,7 @@ Namespace SimpleFirewall
             ss.Items.AddRange({lblCount, New ToolStripStatusLabel() With {.Spring = True}, lblUpdate, lblModeStatus})
 
             ' ---------- Nav ----------
-            _nav.SetItems(Tr("Rules"), Tr("Connections"), Tr("Data usage"))
+            _nav.SetItems(Tr("Rules"), Tr("Connections"), Tr("Data usage"), Tr("LAN"))
             AddHandler _nav.SelectedChanged, Sub() ShowPage(_nav.SelectedIndex)
 
             ' ---------- Header ----------
@@ -250,6 +253,7 @@ Namespace SimpleFirewall
             Controls.Add(_pageRules)
             Controls.Add(_connections)
             Controls.Add(_usagePage)
+            Controls.Add(_lanPage)
             Controls.Add(ss)
             Controls.Add(_nav)
             Controls.Add(pnlHeader)
@@ -501,17 +505,237 @@ Namespace SimpleFirewall
             _pageRules.Visible = (index = 0)
             _connections.Visible = (index = 1)
             _usagePage.Visible = (index = 2)
+            _lanPage.Visible = (index = 3)
             If index = 2 Then _usagePage.RefreshData()
+            If index = 3 Then RefreshLanPage()
         End Sub
 
         Private Sub ApplyTheme()
             UiTheme.SetMode(CType(_settings.Theme, ThemeMode))
             UiTheme.Apply(Me)
             UiTheme.ApplyMenu(lv.ContextMenuStrip)
+            _lanPage.ApplyMenuTheme()
             UiTheme.ApplyMenu(_tray.ContextMenuStrip)
             _connections.ApplyMenuTheme()
             If Not _updateFlash.Enabled Then StyleUpdateLabel(True)   ' the theme resets status bar colors
             lv.Invalidate()
+        End Sub
+
+        ' =====================================================================
+        '  LAN tab: the devices on this network
+        ' =====================================================================
+
+        Private _lanStore As LanStore
+        Private _lanNet As LanNetworkInfo
+        Private _lanRec As LanNetworkRecord
+        Private _lanScanning As Boolean
+        Private _lanCts As Threading.CancellationTokenSource
+        Private _lanLastScan As DateTime?
+        Private _lanNotPrivate As Boolean
+        Private _lanNoNetwork As Boolean
+        Private _lanBlocked As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Private _lanCheckingPorts As String = ""
+        Private _lanSeenSinceSave As Boolean
+        Private _lanNextScan As DateTime = DateTime.MaxValue
+        Private ReadOnly _lanTimer As New System.Windows.Forms.Timer() With {.Interval = 15000}
+        Private ReadOnly _lanNames As New Concurrent.ConcurrentDictionary(Of String, String)()
+        Private Const LanScanMinutes As Integer = 10
+
+        Private Sub InitLan()
+            AddHandler _lanPage.WatchToggled, AddressOf OnLanWatchToggled
+            AddHandler _lanPage.AlertsToggled, Sub(isOn)
+                                                   _settings.LanAlertNewDevices = isOn
+                                                   _settings.Save()
+                                               End Sub
+            AddHandler _lanPage.ScanRequested, Sub() StartLanScan()
+            AddHandler _lanPage.RenameRequested, AddressOf OnLanRename
+            AddHandler _lanPage.BlockRequested, AddressOf OnLanBlock
+            AddHandler _lanPage.ForgetRequested, AddressOf OnLanForget
+            AddHandler _lanPage.PortsRequested, AddressOf OnLanPorts
+            AddHandler _lanTimer.Tick, Sub() If _settings.LanWatchEnabled AndAlso DateTime.Now >= _lanNextScan Then StartLanScan()
+            ' a new network (Wi-Fi changed, cable plugged in): scan it soon. Runs on a background thread: only sets a time.
+            AddHandler Net.NetworkInformation.NetworkChange.NetworkAddressChanged,
+                Sub() If _settings.LanWatchEnabled Then _lanNextScan = DateTime.Now.AddSeconds(15)
+            HostResolver.LanNameFor = Function(ip)
+                                          Dim n As String = Nothing
+                                          Return If(_lanNames.TryGetValue(ip, n), n, Nothing)
+                                      End Function
+            _lanTimer.Start()
+            If _settings.LanWatchEnabled Then _lanNextScan = DateTime.Now.AddSeconds(5)
+            RefreshLanPage()
+        End Sub
+
+        Private Sub LoadLanStore()
+            If _lanStore IsNot Nothing Then Return
+            _lanStore = LanStore.Load()
+            _lanBlocked = _fw.BlockedDevices()
+        End Sub
+
+        Private Sub OnLanWatchToggled(isOn As Boolean)
+            _settings.LanWatchEnabled = isOn
+            _settings.Save()
+            If isOn Then
+                Log.Write("LAN watch turned on")
+                _lanNextScan = DateTime.Now
+                StartLanScan()
+            Else
+                Log.Write("LAN watch turned off")
+                _lanCts?.Cancel()
+                _lanNextScan = DateTime.MaxValue
+                If _lanSeenSinceSave AndAlso _lanStore IsNot Nothing Then _lanStore.Save()
+                _lanSeenSinceSave = False
+                _lanNames.Clear()
+            End If
+            RefreshLanPage()
+        End Sub
+
+        ''' <summary>One scan of the current network (only if it's set to Private in Windows).</summary>
+        Private Async Sub StartLanScan()
+            If _lanScanning OrElse Not _settings.LanWatchEnabled Then Return
+            _lanScanning = True
+            _lanNextScan = DateTime.Now.AddMinutes(LanScanMinutes)
+            RefreshLanPage()
+            Try
+                LoadLanStore()
+                Dim net = Await Task.Run(Function() LanScanner.CurrentNetwork())
+                _lanNoNetwork = (net Is Nothing)
+                If net Is Nothing Then
+                    _lanNet = Nothing
+                    _lanRec = Nothing
+                    Return
+                End If
+                Dim isPrivate As Boolean = Await Task.Run(Function() LanScanner.IsPrivateNetwork(net))
+                Dim name As String = Await Task.Run(Function() LanScanner.NetworkName(net))
+                _lanNet = net
+                _lanRec = _lanStore.GetNetwork(net.Key, name)
+                _lanNotPrivate = Not isPrivate
+                If Not isPrivate Then Return
+
+                _lanCts = New Threading.CancellationTokenSource()
+                Dim scanned = Await LanScanner.ScanAsync(net, _lanRec.Devices, _lanCts.Token)
+                If Not _settings.LanWatchEnabled Then Return
+                Dim res = LanWatch.Merge(_lanRec, scanned, DateTime.Now)
+                _lanLastScan = DateTime.Now
+
+                ' a blocked device got a new address from the router: its rules follow it
+                For Each d In _lanRec.Devices
+                    Dim blockedIp As String = Nothing
+                    If d.Online AndAlso _lanBlocked.TryGetValue(d.Mac, blockedIp) AndAlso blockedIp <> d.Ip AndAlso d.Ip <> "" Then
+                        _fw.MoveDeviceBlock(d.Mac, d.Ip)
+                        _lanBlocked(d.Mac) = d.Ip
+                        Log.Write("Blocked device " & d.Mac & " moved from " & blockedIp & " to " & d.Ip & ": rules updated")
+                    End If
+                Next
+
+                If res.Changed Then
+                    _lanStore.Save()
+                    _lanSeenSinceSave = False
+                Else
+                    _lanSeenSinceSave = True                 ' "last seen" only: saved when the app closes
+                End If
+                UpdateLanNames()
+                If res.NewDevices.Count > 0 Then ReportNewDevices(res.NewDevices)
+            Catch ex As OperationCanceledException
+            Catch ex As Exception
+                Log.Write("LAN scan failed", ex)
+            Finally
+                _lanScanning = False
+                RefreshLanPage()
+            End Try
+        End Sub
+
+        Private Sub UpdateLanNames()
+            _lanNames.Clear()
+            If _lanRec Is Nothing OrElse Not _settings.LanWatchEnabled Then Return
+            For Each d In _lanRec.Devices
+                If d.Online AndAlso d.Ip <> "" AndAlso Not d.IsThisPc Then _lanNames(d.Ip) = d.DisplayName
+            Next
+        End Sub
+
+        Private Sub ReportNewDevices(devices As List(Of LanDevice))
+            For Each d In devices
+                Log.Write($"New device on the network: {d.DisplayName} ({d.Ip}, {d.Mac}{If(d.Vendor <> "", ", " & d.Vendor, "")})")
+            Next
+            If Not _settings.LanAlertNewDevices Then Return
+            Dim text As String
+            If devices.Count = 1 Then
+                text = Tr("New device on your network: {0} ({1}). See the LAN tab.", devices(0).DisplayName, devices(0).Ip)
+            Else
+                text = Tr("{0} new devices on your network: {1}. See the LAN tab.", devices.Count,
+                          String.Join(", ", devices.Take(3).Select(Function(d) d.DisplayName)) & If(devices.Count > 3, "...", ""))
+            End If
+            NativeTray.ShowBalloon(_tray, Tr("Simple Firewall - LAN"), text, True)
+        End Sub
+
+        Private Sub RefreshLanPage()
+            If _lanNet IsNot Nothing AndAlso _lanRec IsNot Nothing Then
+                For Each d In _lanRec.Devices
+                    d.IsRouter = (_lanNet.Gateway IsNot Nothing AndAlso d.Ip = _lanNet.Gateway.ToString())
+                    d.IsThisPc = String.Equals(d.Mac, _lanNet.LocalMac, StringComparison.OrdinalIgnoreCase)
+                    If d.IsRouter OrElse d.IsThisPc Then d.Kind = LanWatch.GuessKind(d)
+                Next
+            End If
+            _lanPage.SetState(New LanPageState With {
+                .WatchOn = _settings.LanWatchEnabled, .AlertsOn = _settings.LanAlertNewDevices, .Scanning = _lanScanning,
+                .NoNetwork = _lanNoNetwork, .NotPrivate = _lanNotPrivate,
+                .NetworkName = If(_lanRec?.Name, ""), .Cidr = If(_lanNet?.Cidr, ""), .LastScan = _lanLastScan,
+                .Devices = If(_lanRec Is Nothing, New List(Of LanDevice)(), New List(Of LanDevice)(_lanRec.Devices)),
+                .Blocked = New Dictionary(Of String, String)(_lanBlocked, StringComparer.OrdinalIgnoreCase),
+                .CheckingPortsMac = _lanCheckingPorts})
+        End Sub
+
+        Private Sub OnLanRename(d As LanDevice, name As String)
+            d.CustomName = name
+            _lanStore?.Save()
+            UpdateLanNames()
+            RefreshLanPage()
+        End Sub
+
+        Private Sub OnLanBlock(d As LanDevice, block As Boolean)
+            Try
+                If block Then
+                    _fw.BlockDevice(d.Mac, d.Ip, d.DisplayName)
+                    _lanBlocked(d.Mac) = d.Ip
+                    Log.Write($"Blocked device {d.DisplayName} ({d.Ip}, {d.Mac}) from this PC")
+                    _flash = Tr("{0} is blocked from this PC", d.DisplayName)
+                Else
+                    _fw.UnblockDevice(d.Mac)
+                    _lanBlocked.Remove(d.Mac)
+                    Log.Write($"Unblocked device {d.DisplayName} ({d.Ip}, {d.Mac})")
+                    _flash = Tr("{0} is no longer blocked", d.DisplayName)
+                End If
+            Catch ex As Exception
+                Log.Write("Could not change the block of " & d.Mac, ex)
+                ShowProblem(Tr("Could not change the device rule: {0}", ex.Message))
+            End Try
+            RefreshLanPage()
+        End Sub
+
+        Private Sub OnLanForget(d As LanDevice)
+            If _lanBlocked.ContainsKey(d.Mac) Then OnLanBlock(d, False)
+            _lanRec?.Devices.Remove(d)
+            _lanStore?.Save()
+            UpdateLanNames()
+            RefreshLanPage()
+        End Sub
+
+        Private Async Sub OnLanPorts(d As LanDevice)
+            If _lanCheckingPorts <> "" OrElse d.Ip = "" Then Return
+            _lanCheckingPorts = d.Mac
+            RefreshLanPage()
+            Try
+                Using cts As New Threading.CancellationTokenSource(TimeSpan.FromSeconds(30))
+                    d.OpenPorts = Await LanScanner.CheckPortsAsync(d.Ip, cts.Token)
+                End Using
+                d.PortsChecked = DateTime.Now
+                d.Kind = LanWatch.GuessKind(d)
+                _lanStore?.Save()
+            Catch ex As Exception
+                Log.Write("Service check failed for " & d.Ip, ex)
+            Finally
+                _lanCheckingPorts = ""
+                RefreshLanPage()
+            End Try
         End Sub
 
         Private Sub ShowProblem(message As String)
@@ -599,6 +823,9 @@ Namespace SimpleFirewall
                 RestoreOutbound()
                 _connections.Shutdown()
                 _usage.Dispose()
+                _lanTimer.Stop()
+                _lanCts?.Cancel()
+                If _lanSeenSinceSave AndAlso _lanStore IsNot Nothing Then _lanStore.Save()     ' "last seen" times, once
                 _exeGuard.Flush()
                 _fw.RemoveExpired(True, True)   ' "until Simple Firewall closes" rules
             Catch ex As Exception

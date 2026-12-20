@@ -43,6 +43,7 @@
     <EmbeddedResource Include="tray-off.ico" LogicalName="tray-off.ico" />
     <EmbeddedResource Include="tray-alert.ico" LogicalName="tray-alert.ico" />
     <EmbeddedResource Include="tray-update.ico" LogicalName="tray-update.ico" />
+    <EmbeddedResource Include="oui.txt.gz" LogicalName="oui.txt.gz" />
     <EmbeddedResource Include="tray-blocked.ico" LogicalName="tray-blocked.ico" />
   </ItemGroup>
 

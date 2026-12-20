@@ -33,6 +33,9 @@
     <Compile Include="..\..\SimpleFirewall\SelfCheck.vb" Link="App\SelfCheck.vb" />
     <Compile Include="..\..\SimpleFirewall\RiskyTools.vb" Link="App\RiskyTools.vb" />
     <Compile Include="..\..\SimpleFirewall\SettingsGuard.vb" Link="App\SettingsGuard.vb" />
+    <Compile Include="..\..\SimpleFirewall\LanWatch.vb" Link="App\LanWatch.vb" />
+    <Compile Include="..\..\SimpleFirewall\LanScanner.vb" Link="App\LanScanner.vb" />
+    <EmbeddedResource Include="..\..\SimpleFirewall\oui.txt.gz" LogicalName="oui.txt.gz" />
   </ItemGroup>
 
   <ItemGroup>

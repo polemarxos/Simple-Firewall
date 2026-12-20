@@ -26,6 +26,8 @@ Namespace SimpleFirewall
         Public Property AlertOnFirewallChanges As Boolean = True ' alert when other programs change firewall rules/settings
         Public Property AskWhenUnsignedAppChanges As Boolean = True ' allowed unsigned program changed: block and ask
         Public Property SelfHealRules As Boolean = True ' put back our rules when another program deletes or changes them
+        Public Property LanWatchEnabled As Boolean = False     ' LAN tab: scan the home network (off until you turn it on)
+        Public Property LanAlertNewDevices As Boolean = True    ' notify when a new device joins
         ''' <summary>Microsoft-signed apps you allowed that run from a changing folder (FileTrust.RememberKey).</summary>
         Public Property RememberedMicrosoftApps As List(Of String) = New List(Of String)()
 

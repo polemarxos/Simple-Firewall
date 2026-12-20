@@ -131,6 +131,8 @@ Namespace SimpleFirewall
         Public Const LockdownGroup As String = "SimpleFirewall Lockdown"
         ''' <summary>Group of the one rule that lets Simple Firewall itself go online; never listed, exported or backed up.</summary>
         Public Const SelfGroup As String = "SimpleFirewall Self"
+        ' rules from the LAN tab that block a device on your network from this PC (not shown in the rules list)
+        Public Const LanGroup As String = "SimpleFirewall LAN"
         Public Const SelfRuleName As String = "VBFW Self - Simple Firewall (outbound)"
 
         ''' <summary>
@@ -320,7 +322,7 @@ Namespace SimpleFirewall
             For Each r In p.Rules
                 Try
                     Dim grouping As String = CStr(r.Grouping)
-                    If grouping = LockdownGroup OrElse grouping = SelfGroup Then Continue For
+                    If grouping = LockdownGroup OrElse grouping = SelfGroup OrElse grouping = LanGroup Then Continue For
                     Dim isOurs As Boolean = (grouping = GroupName)
                     If Not includeSystemRules AndAlso Not isOurs Then Continue For
 
@@ -488,6 +490,83 @@ Namespace SimpleFirewall
             If String.IsNullOrEmpty(sid) Then Throw New InvalidOperationException("Could not determine the package identity of " & family)
             AddRuleCore(BuildPackageName(family, inbound, allow), BuildPackageName(family, inbound, Not allow),
                         MakeDescription(expiresAt, sessionOnly, family), "", "", sid, inbound, allow)
+        End Sub
+
+        ' =====================================================================
+        '  LAN devices: block a device on your network from this PC
+        ' =====================================================================
+
+        Public Shared Function DeviceRuleName(mac As String, inbound As Boolean) As String
+            Return $"SFW LAN - block {mac} [{If(inbound, "In", "Out")}]"
+        End Function
+
+        ''' <summary>
+        ''' Two rules (in and out) that block all traffic between this PC and the device's address. The device stays on
+        ''' the network; only this PC stops talking to it.
+        ''' </summary>
+        Public Sub BlockDevice(mac As String, ip As String, label As String)
+            If LanWatch.NormalizeMac(mac) = "" Then Throw New ArgumentException("No MAC address.")
+            Dim addr As Net.IPAddress = Nothing
+            If Not Net.IPAddress.TryParse(ip, addr) Then Throw New ArgumentException("No IP address.")
+            Dim p = Policy()
+            For Each inbound In {True, False}
+                Dim name As String = DeviceRuleName(mac, inbound)
+                RemoveRule(name)
+                Dim rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule"))
+                rule.Name = name
+                rule.Description = "Blocks " & LanWatch.CleanName(label) & " (" & mac & ") from this PC. Made by Simple Firewall's LAN tab."
+                rule.Grouping = LanGroup
+                rule.RemoteAddresses = addr.ToString()
+                rule.Direction = If(inbound, DIR_IN, DIR_OUT)
+                rule.Action = ACT_BLOCK
+                rule.Protocol = PROTO_ANY
+                rule.Profiles = PROFILES_ALL
+                rule.Enabled = True
+                p.Rules.Add(rule)
+            Next
+            InvalidateCache()
+        End Sub
+
+        Public Sub UnblockDevice(mac As String)
+            RemoveRule(DeviceRuleName(mac, True))
+            RemoveRule(DeviceRuleName(mac, False))
+            InvalidateCache()
+        End Sub
+
+        ''' <summary>MAC -> blocked IP, for every device blocked from the LAN tab.</summary>
+        Public Function BlockedDevices() As Dictionary(Of String, String)
+            Dim res As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+            Try
+                For Each r In Policy().Rules
+                    Try
+                        If CStr(r.Grouping) <> LanGroup Then Continue For
+                        Dim name As String = CStr(r.Name)
+                        Dim i As Integer = name.IndexOf("block ", StringComparison.Ordinal)
+                        If i < 0 Then Continue For
+                        Dim mac As String = LanWatch.NormalizeMac(name.Substring(i + 6, Math.Min(17, name.Length - i - 6)))
+                        If mac = "" Then Continue For
+                        res(mac) = CStr(r.RemoteAddresses).Split("/"c)(0)
+                    Catch
+                    End Try
+                Next
+            Catch ex As Exception
+                Log.Write("Could not read the LAN device rules", ex)
+            End Try
+            Return res
+        End Function
+
+        ''' <summary>A blocked device got a new address from the router: move its rules to the new address.</summary>
+        Public Sub MoveDeviceBlock(mac As String, newIp As String)
+            Dim p = Policy()
+            For Each inbound In {True, False}
+                Try
+                    Dim r = p.Rules.Item(DeviceRuleName(mac, inbound))
+                    r.RemoteAddresses = newIp
+                Catch ex As Exception
+                    Log.Write("Could not move the block of " & mac & " to " & newIp, ex)
+                End Try
+            Next
+            InvalidateCache()
         End Sub
 
         ' =====================================================================
