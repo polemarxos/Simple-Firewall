@@ -812,6 +812,10 @@ Namespace SimpleFirewall
             For Each n In names
                 RemoveRule(n)
             Next
+            ' devices blocked from the LAN tab
+            For Each mac In BlockedDevices().Keys
+                UnblockDevice(mac)
+            Next
             RemoveSelfRule()
             Return names.Count
         End Function

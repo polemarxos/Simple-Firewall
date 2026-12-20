@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.14.0
+
+- New LAN tab: every device on your home network with its name, maker, model, type, IP and MAC address, and when it
+  was last seen. Off until you turn it on, and it scans only networks set to Private in Windows
+- A notification when a new device joins your network
+- Block a device from this PC with one click (two firewall rules that follow the device if its address changes)
+- Check which common services a device offers (web page, file sharing, remote desktop, printer, camera...)
+- Known device names show in the Connections tab
+
 ## 2.13.2
 
 - Fixed: apps you had already allowed (like Visual Studio's BackgroundDownload.exe) could still bring up a popup.

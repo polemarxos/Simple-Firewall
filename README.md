@@ -20,6 +20,8 @@ It's still young. Try it on a spare PC or a VM first: a wrong rule can cut you o
 |---|---|
 | ![Data usage tab](docs/screenshots/data-usage.png) | ![Settings window](docs/screenshots/settings.png) |
 
+![LAN tab](docs/screenshots/lan.png)
+
 ## What it does
 
 ### Rules
@@ -128,6 +130,36 @@ is locked on while Lockdown is on.
 The Connections tab lists live connections with host names and can keep a history (CSV export). Recording is off by
 default, and while it's off nothing is written to disk. The Data usage tab shows how much each program downloaded
 and uploaded in the last hour, 7 days or 30 days.
+
+### LAN: the devices on your network
+
+The LAN tab lists everything on your home network: phones, PCs, TVs, printers, cameras, smart plugs. For each one it
+shows the name, the maker, the model (when the device says it), the IP and MAC address, a guess at the system and the
+type of device, and when it was first and last seen. *Check services* tries about 20 common ports (web page, file
+sharing, remote desktop, printer, camera stream...) and lists the ones that answer.
+
+- **Off until you turn it on.** Scans run about every 10 minutes, and soon after you change network.
+- **Home networks only.** It scans only when Windows has the network set to *Private*. On public Wi-Fi or at work
+  it does nothing, because scanning other people's devices can set off alarms there.
+- **New devices.** You get a notification when something new joins (you can turn that off).
+- **Block from this PC.** Adds two Windows Firewall rules that stop all traffic between this PC and that device. The
+  device stays on the network and keeps its internet; to remove it from the network you need your router. If the
+  router gives the device a new address, the rules move with it. The router and this PC can't be blocked.
+- **Rename** a device to your own name, or **Forget** it.
+- Known device names also show up in the Connections tab instead of bare addresses.
+
+How it finds things, using only what Windows has: an ARP request to each address of the network (up to 1,022), a
+ping, reverse DNS, Windows (NetBIOS) and Bonjour names, and UPnP descriptions. The maker comes from IEEE's public list
+of MAC prefixes, built into the app (`tools/make_oui.py` makes it). It only asks; it never changes anything on the
+network. A scan is a few hundred small packets and takes about 10-20 seconds.
+
+Things to know:
+- Phones (and some PCs) use a made-up "private" MAC address for each Wi-Fi network, so their maker can't be known.
+  When such a phone changes its private address, it's matched again by the name it announces, so it doesn't show up
+  as new each time. Two phones with the same name stay separate.
+- Devices that are asleep or that don't answer pings may show less information.
+- Nothing is written while it watches: the device list is saved only when a device is new or its details change, plus
+  once when the app closes.
 
 ### The rest
 
@@ -276,10 +308,11 @@ sc delete SimpleFirewallGuard
 | Settings | `%ProgramData%\SimpleFirewall\settings.json` |
 | Rule backups (last 30) | `%ProgramData%\SimpleFirewall\backups\` |
 | Who signed each allowed program | `%ProgramData%\SimpleFirewall\exe-identities.json` |
+| Devices seen on your networks (LAN tab) | `%ProgramData%\SimpleFirewall\lan-devices.json` |
 | Last good copy of those two files | `%ProgramData%\SimpleFirewall\protected\` |
 | Their fingerprints | `HKEY_LOCAL_MACHINE\SOFTWARE\SimpleFirewall\Integrity` (administrators only) |
 | Lockdown and restart switches, update downloads | `%ProgramData%\SimpleFirewall\` |
-| The rules themselves | Windows Defender Firewall, group `SimpleFirewall (VB)` (lockdown: `SimpleFirewall Lockdown`, the app's own rule: `SimpleFirewall Self`) |
+| The rules themselves | Windows Defender Firewall, group `SimpleFirewall (VB)` (lockdown: `SimpleFirewall Lockdown`, the app's own rule: `SimpleFirewall Self`, devices blocked from the LAN tab: `SimpleFirewall LAN`) |
 
 Only administrators can change `%ProgramData%\SimpleFirewall`, so a normal program can't tamper with your settings,
 backups or update files.
@@ -294,6 +327,7 @@ backups or update files.
 | `--uninstall` | remove the task, the service and the lockdown rules (used by the uninstaller) |
 | `--remove-rules` | delete every rule Simple Firewall created |
 | `--no-hardening` | skip the process protection, for debugging |
+| `--ui-shot <folder>` | draw the LAN tab with made-up devices and save screenshots there (layout checks; touches nothing else) |
 
 ## Security notes
 
@@ -345,12 +379,15 @@ SimpleFirewall/          the app (VB.NET, WinForms)
   Updater.vb               update check, download, checksum, install
   SelfCheck.vb             checks the running exe against the published checksum
   SettingsGuard.vb         puts back settings files changed by other programs
+  LanWatch.vb              LAN tab: devices, makers, device types, merging scans, the saved list
+  LanScanner.vb            LAN tab: ARP, ping, names (DNS, NetBIOS, Bonjour), UPnP, service check
   RiskyTools.vb            the list of risky Windows tools
   MainForm.vb, *Page.vb, *Dialog.vb, Ui*.vb   the windows
 tests/                   automated tests, run on every build
 installer/               Inno Setup script (English and Greek; Greek.isl from Inno Setup's translations)
 tools/make_icons.py      draws the app and tray icons: python tools/make_icons.py SimpleFirewall (needs cairocffi and Pillow)
 tools/NewSigningKey.cs   creates the release signing key
+tools/make_oui.py        builds the MAC maker list (SimpleFirewall/oui.txt.gz) from IEEE's oui.csv
 docs/                    icon and screenshots used here
 build-installer.bat      local build of the exe and the setup
 ```
