@@ -54,40 +54,59 @@ Namespace SimpleFirewall
             Return best
         End Function
 
-        ''' <summary>
-        ''' True when Windows has this adapter's network set to Private (Settings - Network - Properties). Scans run only
-        ''' there: on public or work networks, scanning other people's devices is unwelcome and can set off alarms.
-        ''' </summary>
-        Public Function IsPrivateNetwork(net As LanNetworkInfo) As Boolean
-            If net Is Nothing Then Return False
-            Try
-                Dim nlm = Activator.CreateInstance(Type.GetTypeFromCLSID(New Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B")))
-                For Each conn In nlm.GetNetworkConnections()
-                    Dim adapter As Guid = conn.GetAdapterId()
-                    If String.Equals("{" & adapter.ToString() & "}", net.AdapterId, StringComparison.OrdinalIgnoreCase) Then
-                        Return CInt(conn.GetNetwork().GetCategory()) = 1          ' 0 public, 1 private, 2 domain
-                    End If
-                Next
-            Catch ex As Exception
-                Log.Write("Could not read the network type", ex)
-            End Try
-            Return False
-        End Function
+        ''' <summary>What Windows calls this network and whether it's Public, Private or Domain.</summary>
+        Public Class NetworkProfileInfo
+            Public Property Category As Integer = -1          ' 0 public, 1 private, 2 domain, -1 unknown
+            Public Property Name As String = ""
+        End Class
 
-        ''' <summary>The Wi-Fi or network name Windows shows ("MyHome", "Network 2").</summary>
-        Public Function NetworkName(net As LanNetworkInfo) As String
-            If net Is Nothing Then Return ""
+        ''' <summary>
+        ''' Windows keeps one profile per network it has seen, found by the router's MAC address:
+        ''' HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\Signatures\(Unmanaged|Managed)\* has
+        ''' DefaultGatewayMac and ProfileGuid; ...\Profiles\{guid} has Category and ProfileName.
+        ''' If that isn't found, the firewall's active profile is used (right when only one network is connected).
+        ''' </summary>
+        Public Function NetworkProfile(net As LanNetworkInfo) As NetworkProfileInfo
+            Dim res As New NetworkProfileInfo()
+            If net Is Nothing Then Return res
             Try
-                Dim nlm = Activator.CreateInstance(Type.GetTypeFromCLSID(New Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B")))
-                For Each conn In nlm.GetNetworkConnections()
-                    Dim adapter As Guid = conn.GetAdapterId()
-                    If String.Equals("{" & adapter.ToString() & "}", net.AdapterId, StringComparison.OrdinalIgnoreCase) Then
-                        Return LanWatch.CleanName(CStr(conn.GetNetwork().GetName()))
-                    End If
-                Next
-            Catch
+                Const root As String = "SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList"
+                Using hklm = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64)
+                    For Each kind In {"Unmanaged", "Managed"}
+                        Using sigs = hklm.OpenSubKey(root & "\Signatures\" & kind)
+                            If sigs Is Nothing Then Continue For
+                            For Each subName In sigs.GetSubKeyNames()
+                                Using k = sigs.OpenSubKey(subName)
+                                    Dim mac = TryCast(k?.GetValue("DefaultGatewayMac"), Byte())
+                                    If mac Is Nothing OrElse mac.Length < 6 Then Continue For
+                                    If LanWatch.NormalizeMac(BitConverter.ToString(mac, 0, 6)) <> net.GatewayMac Then Continue For
+                                    Dim guid As String = CStr(k.GetValue("ProfileGuid"))
+                                    If String.IsNullOrEmpty(guid) Then Continue For
+                                    Using p = hklm.OpenSubKey(root & "\Profiles\" & guid)
+                                        If p Is Nothing Then Continue For
+                                        res.Category = CInt(p.GetValue("Category", -1))
+                                        res.Name = LanWatch.CleanName(CStr(p.GetValue("ProfileName", "")))
+                                        Return res
+                                    End Using
+                                End Using
+                            Next
+                        End Using
+                    Next
+                End Using
+            Catch ex As Exception
+                Log.Write("Could not read the network profile", ex)
             End Try
-            Return net.AdapterName
+            ' fallback: the firewall's current profile (1 domain, 2 private, 4 public; several bits = several networks)
+            Try
+                Dim fw = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2"))
+                Dim types As Integer = CInt(fw.CurrentProfileTypes)
+                If types = 2 Then res.Category = 1
+                If types = 4 Then res.Category = 0
+                If types = 1 Then res.Category = 2
+            Catch ex As Exception
+                Log.Write("Could not read the firewall profile", ex)
+            End Try
+            Return res
         End Function
 
         ' ---------------- ARP ----------------

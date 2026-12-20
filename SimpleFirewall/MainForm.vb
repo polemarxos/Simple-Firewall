@@ -533,6 +533,7 @@ Namespace SimpleFirewall
         Private _lanLastScan As DateTime?
         Private _lanNotPrivate As Boolean
         Private _lanNoNetwork As Boolean
+        Private _lanScanAnyway As Boolean
         Private _lanBlocked As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
         Private _lanCheckingPorts As String = ""
         Private _lanSeenSinceSave As Boolean
@@ -552,6 +553,7 @@ Namespace SimpleFirewall
             AddHandler _lanPage.BlockRequested, AddressOf OnLanBlock
             AddHandler _lanPage.ForgetRequested, AddressOf OnLanForget
             AddHandler _lanPage.PortsRequested, AddressOf OnLanPorts
+            AddHandler _lanPage.ScanAnywayToggled, AddressOf OnLanScanAnyway
             AddHandler _lanTimer.Tick, Sub() If _settings.LanWatchEnabled AndAlso DateTime.Now >= _lanNextScan Then StartLanScan()
             ' a new network (Wi-Fi changed, cable plugged in): scan it soon. Runs on a background thread: only sets a time.
             AddHandler Net.NetworkInformation.NetworkChange.NetworkAddressChanged,
@@ -604,12 +606,16 @@ Namespace SimpleFirewall
                     _lanRec = Nothing
                     Return
                 End If
-                Dim isPrivate As Boolean = Await Task.Run(Function() LanScanner.IsPrivateNetwork(net))
-                Dim name As String = Await Task.Run(Function() LanScanner.NetworkName(net))
+                Dim profile = Await Task.Run(Function() LanScanner.NetworkProfile(net))
+                Dim netName As String = If(profile.Name <> "", profile.Name, net.AdapterName)
                 _lanNet = net
-                _lanRec = _lanStore.GetNetwork(net.Key, name)
-                _lanNotPrivate = Not isPrivate
-                If Not isPrivate Then Return
+                _lanRec = _lanStore.GetNetwork(net.Key, netName)
+                _lanNotPrivate = (profile.Category <> 1)
+                _lanScanAnyway = _lanNotPrivate AndAlso _settings.LanScanAnyway.Contains(net.Key)
+                If _lanNotPrivate AndAlso Not _lanScanAnyway Then
+                    Log.Write($"LAN: network {netName} is not Private in Windows (category {profile.Category}), not scanned")
+                    Return
+                End If
 
                 _lanCts = New Threading.CancellationTokenSource()
                 Dim scanned = Await LanScanner.ScanAsync(net, _lanRec.Devices, _lanCts.Token)
@@ -681,7 +687,24 @@ Namespace SimpleFirewall
                 .NetworkName = If(_lanRec?.Name, ""), .Cidr = If(_lanNet?.Cidr, ""), .LastScan = _lanLastScan,
                 .Devices = If(_lanRec Is Nothing, New List(Of LanDevice)(), New List(Of LanDevice)(_lanRec.Devices)),
                 .Blocked = New Dictionary(Of String, String)(_lanBlocked, StringComparer.OrdinalIgnoreCase),
-                .CheckingPortsMac = _lanCheckingPorts})
+                .CheckingPortsMac = _lanCheckingPorts, .ScanAnyway = _lanScanAnyway})
+        End Sub
+
+        ''' <summary>A network that Windows has as Public, which you said is yours: scan it anyway (remembered by router).</summary>
+        Private Sub OnLanScanAnyway(scan As Boolean)
+            If _lanNet Is Nothing OrElse _lanNet.Key = "" Then Return
+            Dim netName As String = If(_lanRec?.Name, "")
+            If scan Then
+                If Not _settings.LanScanAnyway.Contains(_lanNet.Key) Then _settings.LanScanAnyway.Add(_lanNet.Key)
+                Log.Write($"LAN: scanning ""{netName}"" although it is not Private (your choice)")
+            Else
+                _settings.LanScanAnyway.Remove(_lanNet.Key)
+                _lanScanAnyway = False
+                Log.Write($"LAN: stopped scanning ""{netName}""")
+            End If
+            _settings.Save()
+            RefreshLanPage()
+            If scan Then StartLanScan()
         End Sub
 
         Private Sub OnLanRename(d As LanDevice, name As String)

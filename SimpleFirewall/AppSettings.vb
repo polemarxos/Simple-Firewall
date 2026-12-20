@@ -28,6 +28,7 @@ Namespace SimpleFirewall
         Public Property SelfHealRules As Boolean = True ' put back our rules when another program deletes or changes them
         Public Property LanWatchEnabled As Boolean = False     ' LAN tab: scan the home network (off until you turn it on)
         Public Property LanAlertNewDevices As Boolean = True    ' notify when a new device joins
+        Public Property LanScanAnyway As List(Of String) = New List(Of String)()   ' routers (MAC) of Public networks you chose to scan
         ''' <summary>Microsoft-signed apps you allowed that run from a changing folder (FileTrust.RememberKey).</summary>
         Public Property RememberedMicrosoftApps As List(Of String) = New List(Of String)()
 
@@ -47,6 +48,7 @@ Namespace SimpleFirewall
         Private Shared Sub Normalize(s As AppSettings)
             If s.PopupMode < 1 OrElse s.PopupMode > 2 Then s.PopupMode = 1   ' older versions had an "Off" mode
             If s.RememberedMicrosoftApps Is Nothing Then s.RememberedMicrosoftApps = New List(Of String)()
+            If s.LanScanAnyway Is Nothing Then s.LanScanAnyway = New List(Of String)()
         End Sub
 
         Public Shared Function Load() As AppSettings

@@ -538,7 +538,11 @@ Namespace SimpleFirewall
             {"Smart home (MQTT)", "Έξυπνο σπίτι (MQTT)"},
             {"Remote Desktop", "Απομακρυσμένη επιφάνεια εργασίας"},
             {"Remote control (VNC)", "Απομακρυσμένος έλεγχος (VNC)"},
-            {"iPhone / iPad sync", "Συγχρονισμός iPhone / iPad"}
+            {"iPhone / iPad sync", "Συγχρονισμός iPhone / iPad"},
+            {"This network is set to Public in Windows. It's scanned because you chose to.", "Τα Windows έχουν αυτό το δίκτυο ως Δημόσιο. Σαρώνεται επειδή το επιλέξατε."},
+            {"Stop scanning it", "Διακοπή σάρωσης"},
+            {"This network is set to Public in Windows, so it isn't scanned.", "Τα Windows έχουν αυτό το δίκτυο ως Δημόσιο, οπότε δεν σαρώνεται."},
+            {"Scan this network anyway", "Σάρωση αυτού του δικτύου"}
         }
     End Module
 End Namespace

@@ -20,6 +20,7 @@ Namespace SimpleFirewall
         Public Property Devices As List(Of LanDevice) = New List(Of LanDevice)()
         Public Property Blocked As Dictionary(Of String, String) = New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
         Public Property CheckingPortsMac As String = ""
+        Public Property ScanAnyway As Boolean          ' a Public network you chose to scan anyway
     End Class
 
     ''' <summary>LAN tab: the devices on your network, their details, and blocking one from this PC.</summary>
@@ -33,6 +34,7 @@ Namespace SimpleFirewall
         Public Event BlockRequested As Action(Of LanDevice, Boolean)
         Public Event ForgetRequested As Action(Of LanDevice)
         Public Event PortsRequested As Action(Of LanDevice)
+        Public Event ScanAnywayToggled As Action(Of Boolean)
 
         Private _state As New LanPageState()
         Private _selectedMac As String = ""
@@ -49,6 +51,8 @@ Namespace SimpleFirewall
         Private ReadOnly btnWatch As New Button()
         Private ReadOnly lblNotice As New Label()
         Private ReadOnly lnkNetwork As New LinkLabel()
+        Private ReadOnly lnkAnyway As New LinkLabel()
+        Private ReadOnly flowLinks As New FlowLayoutPanel()
 
         ' intro (watch off)
         Private ReadOnly pnlIntro As New Panel()
@@ -126,11 +130,17 @@ Namespace SimpleFirewall
             lblNotice.TextAlign = ContentAlignment.MiddleLeft
             lnkNetwork.Text = Tr("Open network settings")
             lnkNetwork.AutoSize = True
-            lnkNetwork.Anchor = AnchorStyles.Top Or AnchorStyles.Right
-            lnkNetwork.Visible = False
+            lnkNetwork.Margin = New Padding(0, 7, 18, 0)
             AddHandler lnkNetwork.LinkClicked, Sub() OpenNetworkSettings()
-            lblNotice.Controls.Add(lnkNetwork)
-            AddHandler lblNotice.Resize, Sub() lnkNetwork.Location = New Point(lblNotice.Width - lnkNetwork.Width - 20, (lblNotice.Height - lnkNetwork.Height) \ 2)
+            lnkAnyway.AutoSize = True
+            lnkAnyway.Margin = New Padding(0, 7, 18, 0)
+            AddHandler lnkAnyway.LinkClicked, Sub() RaiseEvent ScanAnywayToggled(Not _state.ScanAnyway)
+            flowLinks.Dock = DockStyle.Right
+            flowLinks.AutoSize = True
+            flowLinks.WrapContents = False
+            flowLinks.BackColor = Color.Transparent
+            flowLinks.Controls.AddRange({lnkAnyway, lnkNetwork})
+            lblNotice.Controls.Add(flowLinks)
 
             ' ---------- intro ----------
             pnlIntro.Dock = DockStyle.Fill
@@ -322,14 +332,20 @@ Namespace SimpleFirewall
             End If
 
             ' notice
-            lnkNetwork.Visible = False
+            flowLinks.Visible = False
             If _state.WatchOn AndAlso _state.NoNetwork Then
                 lblNotice.Text = Tr("Not connected to a home network right now.")
                 lblNotice.Visible = True
-            ElseIf _state.WatchOn AndAlso _state.NotPrivate Then
-                lblNotice.Text = Tr("This network is set to Public in Windows, so it isn't scanned. Set it to Private if it's your home network.")
+            ElseIf _state.WatchOn AndAlso _state.ScanAnyway Then
+                lblNotice.Text = Tr("This network is set to Public in Windows. It's scanned because you chose to.")
+                lnkAnyway.Text = Tr("Stop scanning it")
                 lblNotice.Visible = True
-                lnkNetwork.Visible = True
+                flowLinks.Visible = True
+            ElseIf _state.WatchOn AndAlso _state.NotPrivate Then
+                lblNotice.Text = Tr("This network is set to Public in Windows, so it isn't scanned.")
+                lnkAnyway.Text = Tr("Scan this network anyway")
+                lblNotice.Visible = True
+                flowLinks.Visible = True
             Else
                 lblNotice.Visible = False
             End If

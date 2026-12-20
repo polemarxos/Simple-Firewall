@@ -54,8 +54,9 @@ Namespace SimpleFirewall
                 For Each mode In {ThemeMode.Dark, ThemeMode.Light}
                     Lang.Init(language)
                     UiTheme.SetMode(mode)
-                    For Each watchOn In {True, False}
-                        Dim name As String = $"lan-{language}-{If(mode = ThemeMode.Dark, "dark", "light")}-{If(watchOn, "list", "intro")}"
+                    For Each variant In {"list", "intro", "public"}
+                        Dim watchOn As Boolean = (variant <> "intro")
+                        Dim name As String = $"lan-{language}-{If(mode = ThemeMode.Dark, "dark", "light")}-{variant}"
                         Using f As New Form() With {.ClientSize = New Size(1020, 640), .StartPosition = FormStartPosition.Manual,
                                                     .Location = New Point(0, 0), .FormBorderStyle = FormBorderStyle.None, .TopMost = True,
                                                     .AutoScaleDimensions = New SizeF(96.0F, 96.0F), .AutoScaleMode = AutoScaleMode.Dpi,
@@ -64,6 +65,12 @@ Namespace SimpleFirewall
                             f.Controls.Add(page)
                             Dim st = Demo()
                             st.WatchOn = watchOn
+                            If variant = "public" Then
+                                st.NotPrivate = True
+                                st.NetworkName = "Network 2"
+                                st.Devices.Clear()
+                                st.LastScan = Nothing
+                            End If
                             page.SetState(st)
                             page.SelectDevice("8C:79:F5:12:34:56")
                             UiTheme.Apply(f)
