@@ -39,6 +39,7 @@ Namespace SimpleFirewall
         Private _sortCol As Integer = -1
         Private _sortAsc As Boolean = True
         Private _quiet As Boolean
+        Private _optionsBar As FlowLayoutPanel
 
         ' top bar
         Private ReadOnly lblSummary As New Label()
@@ -79,11 +80,16 @@ Namespace SimpleFirewall
         Private Sub BuildUi()
             ' ---------- top bar ----------
             Dim pnlTop As New Panel() With {.Dock = DockStyle.Top, .Height = 58}
-            lblSummary.AutoSize = True
-            lblSummary.Location = New Point(20, 20)
+            lblSummary.Dock = DockStyle.Fill
+            lblSummary.AutoEllipsis = True
+            lblSummary.TextAlign = ContentAlignment.MiddleLeft
+            lblSummary.Padding = New Padding(20, 0, 8, 0)
             lblSummary.Font = New Font("Segoe UI Semibold", 9.5F)
             Dim flow As New FlowLayoutPanel() With {.Dock = DockStyle.Right, .AutoSize = True, .WrapContents = False,
-                                                     .Padding = New Padding(0, 13, 14, 0), .FlowDirection = FlowDirection.LeftToRight}
+                                                     .Padding = New Padding(0, 13, 20, 0), .FlowDirection = FlowDirection.LeftToRight}
+            Dim pnlOptions As New FlowLayoutPanel() With {.Dock = DockStyle.Top, .Height = 30, .WrapContents = False,
+                                                          .Padding = New Padding(16, 0, 0, 0), .FlowDirection = FlowDirection.LeftToRight}
+            _optionsBar = pnlOptions
             chkOffline.Text = Tr("Show offline")
             chkOffline.AutoSize = True
             chkOffline.Checked = True
@@ -99,12 +105,19 @@ Namespace SimpleFirewall
             UiTheme.StyleButton(btnScan, ButtonKind.Primary)
             AddHandler btnScan.Click, Sub() RaiseEvent ScanRequested()
             btnWatch.Text = Tr("Turn off")
-            btnWatch.Size = New Size(96, 32)
+            btnWatch.AutoSize = True
+            btnWatch.AutoSizeMode = AutoSizeMode.GrowAndShrink
+            btnWatch.MinimumSize = New Size(96, 32)
+            btnWatch.Padding = New Padding(10, 0, 10, 0)
             btnWatch.Margin = New Padding(0)
             UiTheme.StyleButton(btnWatch, ButtonKind.Neutral)
             AddHandler btnWatch.Click, Sub() RaiseEvent WatchToggled(False)
-            flow.Controls.AddRange({chkOffline, chkAlerts, btnScan, btnWatch})
-            pnlTop.Controls.AddRange({flow, lblSummary})
+            chkOffline.Margin = New Padding(0, 4, 18, 0)
+            chkAlerts.Margin = New Padding(0, 4, 18, 0)
+            flow.Controls.AddRange({btnScan, btnWatch})
+            pnlOptions.Controls.AddRange({chkOffline, chkAlerts})
+            pnlTop.Controls.Add(lblSummary)
+            pnlTop.Controls.Add(flow)
 
             lblNotice.Dock = DockStyle.Top
             lblNotice.Height = 30
@@ -121,7 +134,7 @@ Namespace SimpleFirewall
 
             ' ---------- intro ----------
             pnlIntro.Dock = DockStyle.Fill
-            Dim card As New Panel() With {.Size = New Size(620, 330), .Tag = "card"}
+            Dim card As New Panel() With {.Size = New Size(620, 270), .Tag = "card"}
             Dim lblTitle As New Label() With {.Text = Tr("See every device on your network"), .Font = New Font("Segoe UI Semibold", 15.0F),
                                               .AutoSize = True, .Location = New Point(28, 24)}
             Dim lblText As New Label() With {
@@ -129,10 +142,10 @@ Namespace SimpleFirewall
                         "•  " & Tr("A notification when a new device joins your network") & vbCrLf &
                         "•  " & Tr("Block a device from this PC with one click") & vbCrLf & vbCrLf &
                         Tr("Scans only run on networks set to Private in Windows (your home network), about every 10 minutes. Nothing leaves your network."),
-                .Location = New Point(30, 70), .Size = New Size(560, 170), .Tag = "muted"}
+                .Location = New Point(30, 70), .Size = New Size(560, 120), .Tag = "muted"}
             btnTurnOn.Text = Tr("Turn on LAN watch")
             btnTurnOn.Size = New Size(200, 38)
-            btnTurnOn.Location = New Point(28, 262)
+            btnTurnOn.Location = New Point(28, 206)
             UiTheme.StyleButton(btnTurnOn, ButtonKind.Primary)
             AddHandler btnTurnOn.Click, Sub() RaiseEvent WatchToggled(True)
             card.Controls.AddRange({lblTitle, lblText, btnTurnOn})
@@ -161,12 +174,13 @@ Namespace SimpleFirewall
             AddHandler lv.DrawSubItem, AddressOf OnDrawSubItem
             AddHandler lv.ColumnClick, AddressOf OnColumnClick
             AddHandler lv.SelectedIndexChanged, AddressOf OnSelected
+            AddHandler lv.SizeChanged, Sub() FitColumns()
             AddHandler lv.MouseDoubleClick, Sub() If Selected() IsNot Nothing Then AskRename(Selected())
             lv.ContextMenuStrip = BuildMenu()
 
             ' ---------- details ----------
             pnlDetails.Dock = DockStyle.Right
-            pnlDetails.Width = 350
+            pnlDetails.Width = 330
             pnlDetails.Padding = New Padding(16, 0, 0, 0)
             Dim card2 As New Panel() With {.Dock = DockStyle.Fill, .Tag = "card", .Padding = New Padding(16, 14, 16, 12)}
             lblDName.Dock = DockStyle.Top
@@ -219,7 +233,27 @@ Namespace SimpleFirewall
             Controls.Add(pnlBody)
             Controls.Add(pnlIntro)
             Controls.Add(lblNotice)
+            Controls.Add(pnlOptions)
             Controls.Add(pnlTop)
+        End Sub
+
+        ' columns share the list's width (no sideways scrolling), each with a minimum
+        Private ReadOnly _colWeights As Integer() = {230, 150, 110, 150, 120}
+        Private ReadOnly _colMins As Integer() = {150, 110, 100, 90, 90}
+
+        Private Sub FitColumns()
+            Dim avail As Integer = lv.ClientSize.Width - 2
+            If avail <= 0 OrElse lv.Columns.Count <> _colWeights.Length Then Return
+            Dim total As Integer = _colWeights.Sum()
+            Dim used As Integer = 0
+            lv.BeginUpdate()
+            For i = 0 To _colWeights.Length - 1
+                Dim w As Integer = Math.Max(UiTheme.Px(Me, _colMins(i)), CInt(avail * _colWeights(i) / total))
+                If i = _colWeights.Length - 1 Then w = Math.Max(UiTheme.Px(Me, _colMins(i)), avail - used)
+                lv.Columns(i).Width = w
+                used += w
+            Next
+            lv.EndUpdate()
         End Sub
 
         Private Function BuildMenu() As ContextMenuStrip
@@ -266,6 +300,8 @@ Namespace SimpleFirewall
 
             pnlIntro.Visible = Not _state.WatchOn
             pnlBody.Visible = _state.WatchOn
+            btnScan.Visible = _state.WatchOn
+            _optionsBar.Visible = _state.WatchOn
             btnScan.Enabled = _state.WatchOn AndAlso Not _state.Scanning AndAlso Not _state.NoNetwork
             btnScan.Text = If(_state.Scanning, Tr("Scanning..."), Tr("Scan now"))
             btnWatch.Visible = _state.WatchOn

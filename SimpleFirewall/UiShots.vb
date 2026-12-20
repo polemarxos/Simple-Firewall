@@ -56,7 +56,7 @@ Namespace SimpleFirewall
                     UiTheme.SetMode(mode)
                     For Each watchOn In {True, False}
                         Dim name As String = $"lan-{language}-{If(mode = ThemeMode.Dark, "dark", "light")}-{If(watchOn, "list", "intro")}"
-                        Using f As New Form() With {.ClientSize = New Size(1180, 640), .StartPosition = FormStartPosition.Manual,
+                        Using f As New Form() With {.ClientSize = New Size(1020, 640), .StartPosition = FormStartPosition.Manual,
                                                     .Location = New Point(0, 0), .FormBorderStyle = FormBorderStyle.None, .TopMost = True,
                                                     .AutoScaleDimensions = New SizeF(96.0F, 96.0F), .AutoScaleMode = AutoScaleMode.Dpi,
                                                     .Font = New Font("Segoe UI", 9.0F), .ShowInTaskbar = False}
