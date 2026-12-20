@@ -140,7 +140,8 @@ sharing, remote desktop, printer, camera stream...) and lists the ones that answ
 
 - **Off until you turn it on.** Scans run about every 10 minutes, and soon after you change network.
 - **Home networks only.** It scans only when Windows has the network set to *Private*. On public Wi-Fi or at work
-  it does nothing, because scanning other people's devices can set off alarms there.
+  it does nothing, because scanning other people's devices can set off alarms there. If your home network is set to
+  Public, click *Scan this network anyway*: that's remembered for that router only, and *Stop scanning it* undoes it.
 - **New devices.** You get a notification when something new joins (you can turn that off).
 - **Block from this PC.** Adds two Windows Firewall rules that stop all traffic between this PC and that device. The
   device stays on the network and keeps its internet; to remove it from the network you need your router. If the

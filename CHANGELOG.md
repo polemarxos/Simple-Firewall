@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.14.1
+
+- Fixed: the LAN tab could say a home network is Public when it isn't. The network type and name are now read from
+  Windows' own network profiles (matched by the router)
+- New: *Scan this network anyway* for a home network that Windows has as Public. It's remembered for that router
+  only; *Stop scanning it* undoes it
+
 ## 2.14.0
 
 - New LAN tab: every device on your home network with its name, maker, model, type, IP and MAC address, and when it
