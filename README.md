@@ -7,7 +7,8 @@
 
 Simple Firewall is a small Windows app that makes the built-in Windows Firewall easier to live with. You decide per
 program what may go online, you get a popup when something new tries to connect, and you can see which apps use your
-connection and how much. Written in VB.NET (.NET 10, WinForms) for Windows 10 and 11.
+connection and how much. It can also show the devices on your home network and tell you when a new one joins.
+Written in VB.NET (.NET 10, WinForms) for Windows 10 and 11.
 
 It's still young. Try it on a spare PC or a VM first: a wrong rule can cut you off from the network (see
 [Recovering from a lockout](#recovering-from-a-lockout)). No warranty.
@@ -178,6 +179,9 @@ Firewall through its COM API, so your rules keep working when the app is closed.
   signed kernel driver, which this project doesn't have.
 - Signatures are checked with Windows' own WinVerifyTrust, including Windows files that are signed through catalogs.
 - Data usage comes from ETW kernel network tracing (the `Microsoft.Diagnostics.Tracing.TraceEvent` library).
+- The LAN tab uses ARP, ping, DNS, NetBIOS, Bonjour and UPnP, all built into Windows; no packet capture driver. Whether
+  a network is Private or Public is read from Windows' own network profiles. Blocking a device is a normal firewall
+  rule for its address, so it only affects this PC.
 - It needs administrator rights.
 
 ## Requirements
@@ -230,8 +234,10 @@ build it yourself, or check the download as described in [Security notes](#secur
    you can let Microsoft-signed programs through automatically.
 3. Use *+ Add rule* for programs you want to block or allow up front.
 4. Once your everyday programs have rules, switch to *Strict*.
-5. Closing the window keeps the app running in the tray. To quit, right-click the tray icon and choose *Exit*.
-6. *About* (top right, or in the tray menu) shows the version, who made it and links to this page.
+5. To see the devices on your home network, open the *LAN* tab and click *Turn on LAN watch*. If Windows has your
+   home network as Public, click *Scan this network anyway* (or set it to Private in Windows).
+6. Closing the window keeps the app running in the tray. To quit, right-click the tray icon and choose *Exit*.
+7. *About* (top right, or in the tray menu) shows the version, who made it and links to this page.
 
 ## Updates
 
