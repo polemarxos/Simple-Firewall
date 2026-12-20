@@ -144,7 +144,7 @@ Namespace SimpleFirewall
                         Tr("Scans only run on networks set to Private in Windows (your home network), about every 10 minutes. Nothing leaves your network."),
                 .Location = New Point(30, 70), .Size = New Size(560, 120), .Tag = "muted"}
             btnTurnOn.Text = Tr("Turn on LAN watch")
-            btnTurnOn.Size = New Size(200, 38)
+            btnTurnOn.Size = New Size(240, 38)
             btnTurnOn.Location = New Point(28, 206)
             UiTheme.StyleButton(btnTurnOn, ButtonKind.Primary)
             AddHandler btnTurnOn.Click, Sub() RaiseEvent WatchToggled(True)
@@ -238,7 +238,7 @@ Namespace SimpleFirewall
         End Sub
 
         ' columns share the list's width (no sideways scrolling), each with a minimum
-        Private ReadOnly _colWeights As Integer() = {230, 150, 110, 150, 120}
+        Private ReadOnly _colWeights As Integer() = {220, 140, 100, 140, 130}
         Private ReadOnly _colMins As Integer() = {150, 110, 100, 90, 90}
 
         Private Sub FitColumns()
