@@ -1,7 +1,8 @@
-Option Strict Off
+﻿Option Strict Off
 
 Imports System.Collections.Generic
 Imports System.Globalization
+Imports System.Diagnostics
 Imports System.IO
 Imports System.Linq
 Imports System.Text.Json
@@ -297,6 +298,7 @@ Namespace SimpleFirewall
 
             Dim result As List(Of RuleInfo)
             Dim count As Integer
+            Dim sw As Stopwatch = Stopwatch.StartNew()
             Try
                 result = ReadRules(Policy(), includeSystemRules, count)
             Catch ex As Exception
@@ -306,6 +308,8 @@ Namespace SimpleFirewall
                 result = ReadRules(Policy(), includeSystemRules, count)
             End Try
 
+            sw.Stop()
+            If sw.ElapsedMilliseconds > 1000 Then Log.Write($"Reading {count} firewall rules took {sw.ElapsedMilliseconds} ms")
             If includeSystemRules Then
                 _cacheAll = result
                 _countAll = count

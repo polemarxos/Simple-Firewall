@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.14.5
+
+- Faster lists: program icons are read in the background instead of while the list draws, so scrolling no longer
+  stalls (or shows white rows) when a program sits on a sleeping or slow drive. Icons are kept ready at the size
+  they are shown at, and the icons of the whole list start loading as soon as it fills. Same for the Connections and
+  Data usage tabs
+- Log: notes it when reading the firewall rules takes more than a second, to find what makes the window slow to load
+
 ## 2.14.4
 
 - Fixed: incoming connections of a program you rebuild or update (an unsigned file that changed) stayed blocked

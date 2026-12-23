@@ -1,4 +1,4 @@
-Imports System.Collections.Concurrent
+﻿Imports System.Collections.Concurrent
 Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.Globalization
@@ -316,7 +316,7 @@ Namespace SimpleFirewall
                     ListPainter.DrawCellText(g, FormatTime(en.Time), r, UiTheme.TextMuted)
                 Case 1
                     Dim sz As Integer = UiTheme.Px(Me, 20)
-                    g.DrawImage(IconCache.ForPath(en.Path), r.X + 10, r.Y + (r.Height - sz) \ 2, sz, sz)
+                    g.DrawImage(IconCache.ForList(en.Path, sz), r.X + 10, r.Y + (r.Height - sz) \ 2, sz, sz)
                     ListPainter.DrawCellText(g, en.AppName, r, UiTheme.TextPrimary, True, 10 + sz + 8)
                 Case 2
                     Dim txt As String = If(en.Inbound, ChrW(&H2193) & Tr("  Incoming"), ChrW(&H2191) & Tr("  Outgoing"))

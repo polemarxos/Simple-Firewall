@@ -1,4 +1,4 @@
-Imports System.Collections.Generic
+﻿Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
@@ -207,7 +207,7 @@ Namespace SimpleFirewall
             Select Case e.ColumnIndex
                 Case 0
                     Dim sz As Integer = UiTheme.Px(Me, 20)
-                    g.DrawImage(If(isAll, SystemIcons.Shield.ToBitmap(), IconCache.ForPath(row.Key)), r.X + 10, r.Y + (r.Height - sz) \ 2, sz, sz)
+                    g.DrawImage(IconCache.ForList(If(isAll, Nothing, row.Key), sz), r.X + 10, r.Y + (r.Height - sz) \ 2, sz, sz)
                     ListPainter.DrawCellText(g, row.Name, r, UiTheme.TextPrimary, True, 10 + sz + 8)
                 Case 1
                     ListPainter.DrawCellText(g, UiTheme.FormatBytes(row.Down), r, UiTheme.TextPrimary)

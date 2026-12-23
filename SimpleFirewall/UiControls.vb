@@ -1,8 +1,10 @@
+﻿Imports System.Collections.Concurrent
 Imports System.Collections.Generic
 Imports System.ComponentModel
 Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports System.IO
+Imports System.Threading
 Imports System.Windows.Forms
 
 Namespace SimpleFirewall
@@ -15,28 +17,120 @@ Namespace SimpleFirewall
         End Sub
     End Class
 
-    ''' <summary>Caches icons extracted from program files.</summary>
+    ''' <summary>
+    ''' Caches icons extracted from program files. Lists ask for an icon while they draw; reading it from the file
+    ''' (a sleeping hard disk, a slow drive) would freeze the list, so lists get a placeholder at once and the real
+    ''' icon is read in the background. Icons are kept ready at the size they are drawn at.
+    ''' </summary>
     Public Module IconCache
-        Private ReadOnly _icons As New Dictionary(Of String, Image)(StringComparer.OrdinalIgnoreCase)
+        Private ReadOnly _icons As New ConcurrentDictionary(Of String, Image)(StringComparer.OrdinalIgnoreCase)
+        Private ReadOnly _scaled As New ConcurrentDictionary(Of String, Image)(StringComparer.OrdinalIgnoreCase)
+        Private ReadOnly _queued As New ConcurrentDictionary(Of String, Byte)(StringComparer.OrdinalIgnoreCase)
+        Private ReadOnly _work As New BlockingCollection(Of String)()
+        Private _worker As Thread
+        Private ReadOnly _startLock As New Object()
+        Private ReadOnly _placeholder As Image = SystemIcons.Application.ToBitmap()
 
+        ''' <summary>Called (on the background thread) when icons were read; the window repaints its lists.</summary>
+        Public Property Loaded As Action
+
+        ''' <summary>The full-size icon, read now if needed (for a popup, which shows one icon once).</summary>
         Public Function ForPath(programPath As String) As Image
-            If String.IsNullOrEmpty(programPath) Then programPath = "<generic>"
+            Dim key As String = NormalKey(programPath)
             Dim img As Image = Nothing
-            If _icons.TryGetValue(programPath, img) Then Return img
+            If _icons.TryGetValue(key, img) Then Return img
+            img = Extract(key)
+            _icons(key) = img
+            Return img
+        End Function
+
+        ''' <summary>The icon at size x size for drawing in a list: never reads a file on the calling thread.</summary>
+        Public Function ForList(programPath As String, size As Integer) As Image
+            Dim key As String = NormalKey(programPath)
+            Dim full As Image = Nothing
+            If Not _icons.TryGetValue(key, full) Then
+                Enqueue(key)
+                full = _placeholder
+                key = "<placeholder>"
+            End If
+            Dim sk As String = key & "|" & size
+            Dim img As Image = Nothing
+            If _scaled.TryGetValue(sk, img) Then Return img
+            img = Scale(full, size)
+            _scaled(sk) = img
+            Return img
+        End Function
+
+        ''' <summary>Starts reading these icons now, so rows scrolled into view already have them.</summary>
+        Public Sub Preload(paths As IEnumerable(Of String))
+            For Each p In paths
+                Dim key As String = NormalKey(p)
+                If Not _icons.ContainsKey(key) Then Enqueue(key)
+            Next
+        End Sub
+
+        Private Function NormalKey(programPath As String) As String
+            Return If(String.IsNullOrEmpty(programPath), "<generic>", programPath)
+        End Function
+
+        Private Sub Enqueue(key As String)
+            If Not _queued.TryAdd(key, 0) Then Return
+            SyncLock _startLock
+                If _worker Is Nothing Then
+                    _worker = New Thread(AddressOf Work) With {.IsBackground = True, .Name = "Icon loader", .Priority = ThreadPriority.BelowNormal}
+                    _worker.SetApartmentState(ApartmentState.STA)
+                    _worker.Start()
+                End If
+            End SyncLock
+            _work.Add(key)
+        End Sub
+
+        Private Sub Work()
+            For Each key In _work.GetConsumingEnumerable()
+                Try
+                    If Not _icons.ContainsKey(key) Then _icons(key) = Extract(key)
+                Catch
+                End Try
+                ' tell the window only when the queue is empty, so a long list repaints once instead of per icon
+                If _work.Count = 0 Then
+                    Try
+                        Loaded?.Invoke()
+                    Catch
+                    End Try
+                End If
+            Next
+        End Sub
+
+        Private Function Extract(key As String) As Image
+            Dim img As Image = Nothing
             Try
-                Dim expanded = Environment.ExpandEnvironmentVariables(programPath)
-                If programPath = "<generic>" Then
+                If key = "<generic>" Then
                     img = SystemIcons.Shield.ToBitmap()
-                ElseIf File.Exists(expanded) Then
-                    Using ic = Icon.ExtractAssociatedIcon(expanded)
-                        img = ic.ToBitmap()
-                    End Using
+                Else
+                    Dim expanded = Environment.ExpandEnvironmentVariables(key)
+                    If File.Exists(expanded) Then
+                        Using ic = Icon.ExtractAssociatedIcon(expanded)
+                            img = ic.ToBitmap()
+                        End Using
+                    End If
                 End If
             Catch
             End Try
-            If img Is Nothing Then img = SystemIcons.Application.ToBitmap()
-            _icons(programPath) = img
-            Return img
+            Return If(img, SystemIcons.Application.ToBitmap())
+        End Function
+
+        ''' <summary>A smooth copy at the drawn size, made once (drawing it is then a plain copy).</summary>
+        Private Function Scale(src As Image, size As Integer) As Image
+            size = Math.Max(1, size)
+            Dim bmp As New Bitmap(size, size, Imaging.PixelFormat.Format32bppPArgb)
+            Using g = Graphics.FromImage(bmp)
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality
+                SyncLock src
+                    g.DrawImage(src, 0, 0, size, size)
+                End SyncLock
+            End Using
+            Return bmp
         End Function
     End Module
 
@@ -78,8 +172,14 @@ Namespace SimpleFirewall
                                   color, CellFlags)
         End Sub
 
+        Private ReadOnly _badgeSizes As New Dictionary(Of String, Size)()
+
         Public Sub DrawBadge(owner As Control, g As Graphics, cell As Rectangle, text As String, back As Color, fore As Color)
-            Dim size = TextRenderer.MeasureText(text, FontBold)
+            Dim size As Size
+            If Not _badgeSizes.TryGetValue(text, size) Then
+                size = TextRenderer.MeasureText(text, FontBold)
+                _badgeSizes(text) = size
+            End If
             Dim w As Integer = size.Width + UiTheme.Px(owner, 10)
             Dim h As Integer = UiTheme.Px(owner, 24)
             Dim rect As New Rectangle(cell.X + 10, cell.Y + (cell.Height - h) \ 2, w, h)

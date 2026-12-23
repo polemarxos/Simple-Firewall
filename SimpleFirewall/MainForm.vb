@@ -1,7 +1,8 @@
-Imports System.Collections.Generic
+﻿Imports System.Collections.Generic
 Imports System.Diagnostics
 Imports System.Drawing
 Imports System.IO
+Imports System.Threading
 Imports System.Linq
 Imports System.Media
 Imports System.Threading.Tasks
@@ -86,6 +87,7 @@ Namespace SimpleFirewall
         Private ReadOnly btnAddRule As New Button()
         ' list + actions
         Private ReadOnly lv As New BufferedListView()
+        Private _iconRepaint As Integer
         Private ReadOnly btnAllowSel As New Button()
         Private ReadOnly btnBlockSel As New Button()
         Private ReadOnly btnToggleSel As New Button()
@@ -140,6 +142,22 @@ Namespace SimpleFirewall
             AddHandler _fwWatcher.Changed, AddressOf OnFirewallChanged
             AddHandler _alertTimer.Tick, AddressOf OnAlertTimer
             InitLan()
+            ' icons are read in the background: repaint the lists once a batch is in
+            IconCache.Loaded = Sub()
+                                   If Interlocked.Exchange(_iconRepaint, 1) = 1 Then Return
+                                   Try
+                                       If IsDisposed OrElse Not IsHandleCreated Then Return
+                                       BeginInvoke(Sub()
+                                                       Interlocked.Exchange(_iconRepaint, 0)
+                                                       If Not Visible OrElse WindowState = FormWindowState.Minimized Then Return
+                                                       lv.Invalidate()
+                                                       _connections.Invalidate(True)
+                                                       _usagePage.Invalidate(True)
+                                                   End Sub)
+                                   Catch ex As InvalidOperationException
+                                       Interlocked.Exchange(_iconRepaint, 0)
+                                   End Try
+                               End Sub
 
             ApplyTheme()
 
@@ -901,7 +919,7 @@ Namespace SimpleFirewall
                                                  New Rectangle(x, r.Y, chev, r.Height), UiTheme.TextMuted, True, 0)
                     End If
                     Dim iconProgram As String = If(entry.IsGroup AndAlso entry.Children.Count > 0, entry.Children(0).Program, entry.Program)
-                    g.DrawImage(IconCache.ForPath(iconProgram), x + chev, r.Y + (r.Height - sz) \ 2, sz, sz)
+                    g.DrawImage(IconCache.ForList(iconProgram, sz), x + chev, r.Y + (r.Height - sz) \ 2, sz, sz)
                     Dim title As String = If(entry.IsGroup, entry.Name & "  (" & entry.Children.Count & ")", entry.Name)
                     ListPainter.DrawCellText(g, title, r, fore, Not entry.IsChild, (x - r.X) + chev + sz + 8)
                 Case 1
@@ -1384,6 +1402,7 @@ Namespace SimpleFirewall
                 Catch
                 End Try
             End If
+            IconCache.Preload(_flat.Select(Function(en) If(en.IsGroup AndAlso en.Children.Count > 0, en.Children(0).Program, en.Program)))
             FitPathColumn()
             UpdateCountLabel()
         End Sub
