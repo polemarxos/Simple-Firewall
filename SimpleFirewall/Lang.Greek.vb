@@ -543,7 +543,8 @@ Namespace SimpleFirewall
             {"Stop scanning it", "Διακοπή σάρωσης"},
             {"This network is set to Public in Windows, so it isn't scanned.", "Τα Windows έχουν αυτό το δίκτυο ως Δημόσιο, οπότε δεν σαρώνεται."},
             {"Scan this network anyway", "Σάρωση αυτού του δικτύου"},
-            {"Other (programs that closed quickly)", "Άλλα (προγράμματα που έκλεισαν γρήγορα)"}
+            {"Other (programs that closed quickly)", "Άλλα (προγράμματα που έκλεισαν γρήγορα)"},
+            {"Blocked (incoming and outgoing): this file {0}. Allow the new file?", "Αποκλείστηκε (εισερχόμενες και εξερχόμενες): αυτό το αρχείο {0}. Να επιτραπεί το νέο αρχείο;"}
         }
     End Module
 End Namespace

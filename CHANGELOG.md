@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.14.4
+
+- Fixed: incoming connections of a program you rebuild or update (an unsigned file that changed) stayed blocked
+  with no popup. When the file changes, its Allow rules (incoming and outgoing) are blocked until you answer; the
+  popup asked only about outgoing, so allowing the new file left incoming blocked. The answer now applies to both,
+  and the popup says so
+- Log: when Windows blocks a connection that one of your Allow rules covers, the log names the other rule that
+  blocks it (for example one Windows made itself)
+
 ## 2.14.3
 
 - Data usage: traffic of programs that closed before their name could be read is now one line, "Other (programs

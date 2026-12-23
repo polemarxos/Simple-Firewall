@@ -1233,10 +1233,13 @@ Namespace SimpleFirewall
         ''' <summary>Blocks the changed program (its Allow rules become Block) and asks whether to allow the new file.</summary>
         Private Sub HandleExeChanged(c As ExeChange)
             Dim name As String = Path.GetFileName(c.Path)
+            Dim blocked As New List(Of Boolean)
             Try
                 For Each r In _fw.GetRules(False, True)
                     If r.IsOurs AndAlso r.Action = "Allow" AndAlso r.Program.Equals(c.Path, StringComparison.OrdinalIgnoreCase) Then
                         _fw.ChangeAction(r, False)
+                        Dim isIn As Boolean = (r.Direction = "Inbound")
+                        If Not blocked.Contains(isIn) Then blocked.Add(isIn)
                     End If
                 Next
             Catch ex As Exception
@@ -1245,9 +1248,15 @@ Namespace SimpleFirewall
             _flash = Tr("{0} changed ({1}) - blocked until you allow it", name, c.Reason)
             RefreshAll()
 
-            Dim info As New ConnectionInfo With {.Path = c.Path, .Inbound = False, .Protocol = "",
-                                                 .RemoteAddress = "", .RemotePort = "",
-                                                 .Note = Tr("Blocked: this file {0}. Allow the new file?", c.Reason)}
+            ' one popup for the program: its answer applies to every direction that was blocked here
+            Dim both As Boolean = blocked.Contains(True) AndAlso blocked.Contains(False)
+            Dim info As New ConnectionInfo With {.Path = c.Path, .Inbound = (blocked.Count = 1 AndAlso blocked(0)), .Protocol = "",
+                                                 .RemoteAddress = "", .RemotePort = "", .BlockedDirections = blocked,
+                                                 .Note = If(both, Tr("Blocked (incoming and outgoing): this file {0}. Allow the new file?", c.Reason),
+                                                            Tr("Blocked: this file {0}. Allow the new file?", c.Reason))}
+            If blocked.Count > 0 Then
+                Log.Write($"Blocked the changed program {c.Path} ({If(both, "incoming and outgoing", If(blocked(0), "incoming", "outgoing"))}) until you answer")
+            End If
             If _pending.Contains(info.Key) Then Return
             _pending.Add(info.Key)
             UpdateTrayIcon()
@@ -2027,7 +2036,18 @@ Namespace SimpleFirewall
                 If r Is Nothing Then Return "(service rule)"
                 Dim expiry As String = If(r.SessionOnly, ", until restart",
                                           If(r.ExpiresAt.HasValue, ", expires " & r.ExpiresAt.Value.ToLocalTime().ToString("d MMM HH:mm", Globalization.CultureInfo.InvariantCulture), ""))
-                Return "(" & r.Action & If(r.Enabled, "", ", disabled") & expiry & ")"
+                Dim text As String = "(" & r.Action & If(r.Enabled, "", ", disabled") & expiry & ")"
+                If info.Blocked AndAlso r.Action = "Allow" AndAlso r.Enabled Then
+                    ' Windows blocked it although our rule allows it: a Block rule of Windows or another program wins
+                    Dim dirName As String = If(info.Inbound, "Inbound", "Outbound")
+                    Dim others As List(Of String) = _fw.GetRules(True).
+                        Where(Function(x) Not x.IsOurs AndAlso x.Enabled AndAlso x.Action = "Block" AndAlso x.Direction = dirName AndAlso
+                                          String.Equals(x.Program, info.Path, StringComparison.OrdinalIgnoreCase)).
+                        Select(Function(x) ChrW(34) & x.Name & ChrW(34)).Distinct().ToList()
+                    text &= If(others.Count > 0, ", but Windows blocked it because of the other rule " & String.Join(", ", others),
+                               ", but Windows blocked it (our rule may have just changed, or another program's rule blocks it)")
+                End If
+                Return text
             Catch
                 Return ""
             End Try
@@ -2142,9 +2162,7 @@ Namespace SimpleFirewall
             End If
 
             Try
-                Dim directions As New List(Of Boolean)
-                directions.Add(info.Inbound)
-                If d.ApplyBoth Then directions.Add(Not info.Inbound)
+                Dim directions As List(Of Boolean) = info.DecisionDirections(d.ApplyBoth)
 
                 For Each inbound In directions
                     If info.IsStorePackage Then

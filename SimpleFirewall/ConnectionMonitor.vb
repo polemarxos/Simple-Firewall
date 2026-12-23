@@ -29,6 +29,19 @@ Namespace SimpleFirewall
         Public Property Services As New List(Of String)()
         ''' <summary>Shown instead of the connection details, e.g. why an allowed program was blocked again.</summary>
         Public Property Note As String = ""
+        ''' <summary>For a changed program: the directions (True = incoming) whose Allow rules were turned into Block.
+        ''' The answer applies to all of them, so allowing the new file also allows incoming again.</summary>
+        Public Property BlockedDirections As New List(Of Boolean)()
+
+        ''' <summary>The directions (True = incoming) a popup answer makes rules for.</summary>
+        Public Function DecisionDirections(applyBoth As Boolean) As List(Of Boolean)
+            Dim dirs As New List(Of Boolean) From {Inbound}
+            If applyBoth Then dirs.Add(Not Inbound)
+            For Each d In BlockedDirections
+                If Not dirs.Contains(d) Then dirs.Add(d)
+            Next
+            Return dirs
+        End Function
 
         Public ReadOnly Property DirectionText As String
             Get

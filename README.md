@@ -70,6 +70,8 @@ changes it compares:
 - A different publisher, or a signature that is missing or broken: the program is blocked and you are asked again.
 - Unsigned programs can't be told apart from a swapped file, so you are asked about those too. You can turn this
   off in Settings if one of your unsigned tools updates often.
+- The block covers both directions the program was allowed in, and your answer to the popup applies to both, so
+  a program that accepts incoming connections (a server, a phone app's PC side) works again once you allow it.
 
 ### Protection against other programs
 
