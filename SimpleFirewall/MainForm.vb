@@ -1987,7 +1987,14 @@ Namespace SimpleFirewall
         Private Sub Enqueue(info As ConnectionInfo)
             If String.Equals(info.Path, _selfPath, StringComparison.OrdinalIgnoreCase) Then Return   ' never ask about ourselves
             Dim key As String = info.Key
-            If info.IsCovered(_known) OrElse _ignored.Contains(key) OrElse _pending.Contains(key) Then Return
+            If info.IsCovered(_known) OrElse _ignored.Contains(key) OrElse _pending.Contains(key) Then
+                If info.Inbound Then
+                    Log.Write($"Incoming connection to {info.Path} not asked about: " &
+                              If(info.IsCovered(_known), "a rule already covers it", If(_ignored.Contains(key), "you chose Later", "a popup for it is open")))
+                End If
+                Return
+            End If
+            If info.Inbound Then Log.Write($"Asking about incoming connection: {info.Path} from {info.RemoteAddress}:{info.RemotePort} ({info.Protocol}){If(info.Blocked, ", blocked by Windows", "")}")
             _pending.Add(key)
             UpdateTrayIcon()
 

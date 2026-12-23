@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.14.2
+
+- The log now says why an incoming connection didn't bring up a popup (already covered by a rule, "Later", popup
+  already open, or the program file not found), and notes each incoming connection it asks about. To track down
+  incoming connections that are blocked without a popup
+
 ## 2.14.1
 
 - Fixed: the LAN tab could say a home network is Public when it isn't. The network type and name are now read from

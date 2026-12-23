@@ -209,7 +209,10 @@ Namespace SimpleFirewall
                     seenKey = MakeKey(path, inbound)
                 End If
                 If Not _seen.TryAdd(seenKey, 0) Then Return
-                If Not File.Exists(path) Then Return
+                If Not File.Exists(path) Then
+                    If inbound Then Log.Write("Incoming connection to " & path & " not asked about: the file can't be found")
+                    Return
+                End If
 
                 If family IsNot Nothing Then info.PackageFamily = family
                 If isSvcHost Then info.Services = AppIdentity.ServicesForPid(pid)
