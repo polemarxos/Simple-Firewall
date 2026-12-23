@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.14.3
+
+- Data usage: traffic of programs that closed before their name could be read is now one line, "Other (programs
+  that closed quickly)", instead of hundreds of "PID 12345" lines. Existing ones are merged once, so usage.json gets
+  smaller
+- Log: when an incoming connection isn't asked about because one of your rules covers it, the log says which rule
+  (Allow or Block, and when it expires)
+
 ## 2.14.2
 
 - The log now says why an incoming connection didn't bring up a popup (already covered by a rule, "Later", popup

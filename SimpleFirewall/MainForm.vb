@@ -1990,7 +1990,7 @@ Namespace SimpleFirewall
             If info.IsCovered(_known) OrElse _ignored.Contains(key) OrElse _pending.Contains(key) Then
                 If info.Inbound Then
                     Log.Write($"Incoming connection to {info.Path} not asked about: " &
-                              If(info.IsCovered(_known), "a rule already covers it", If(_ignored.Contains(key), "you chose Later", "a popup for it is open")))
+                              If(info.IsCovered(_known), "covered by your rule " & DescribeCoveringRule(info), If(_ignored.Contains(key), "you chose Later", "a popup for it is open")))
                 End If
                 Return
             End If
@@ -2018,6 +2018,20 @@ Namespace SimpleFirewall
                 QueueForToast(info)
             End If
         End Sub
+
+        ''' <summary>For the log: "Block, expires 23 Dec 20:48" etc. of our rule for this program and direction.</summary>
+        Private Function DescribeCoveringRule(info As ConnectionInfo) As String
+            Try
+                Dim r = _fw.GetRules(False).FirstOrDefault(Function(x) x.KnownKey = info.PathKey OrElse
+                                                                         (info.IsStorePackage AndAlso x.KnownKey = ConnectionMonitor.MakePackageKey(info.PackageFamily, info.Inbound)))
+                If r Is Nothing Then Return "(service rule)"
+                Dim expiry As String = If(r.SessionOnly, ", until restart",
+                                          If(r.ExpiresAt.HasValue, ", expires " & r.ExpiresAt.Value.ToLocalTime().ToString("d MMM HH:mm", Globalization.CultureInfo.InvariantCulture), ""))
+                Return "(" & r.Action & If(r.Enabled, "", ", disabled") & expiry & ")"
+            Catch
+                Return ""
+            End Try
+        End Function
 
         Private Sub AfterTrust(info As ConnectionInfo, tr As TrustResult)
             If info.IsCovered(_known) Then

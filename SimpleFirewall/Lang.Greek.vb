@@ -542,7 +542,8 @@ Namespace SimpleFirewall
             {"This network is set to Public in Windows. It's scanned because you chose to.", "Τα Windows έχουν αυτό το δίκτυο ως Δημόσιο. Σαρώνεται επειδή το επιλέξατε."},
             {"Stop scanning it", "Διακοπή σάρωσης"},
             {"This network is set to Public in Windows, so it isn't scanned.", "Τα Windows έχουν αυτό το δίκτυο ως Δημόσιο, οπότε δεν σαρώνεται."},
-            {"Scan this network anyway", "Σάρωση αυτού του δικτύου"}
+            {"Scan this network anyway", "Σάρωση αυτού του δικτύου"},
+            {"Other (programs that closed quickly)", "Άλλα (προγράμματα που έκλεισαν γρήγορα)"}
         }
     End Module
 End Namespace

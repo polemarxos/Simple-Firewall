@@ -203,7 +203,8 @@ Namespace SimpleFirewall
                         End Try
                     End Using
                 Catch
-                    result = "PID " & pid
+                    ' the program ended before its name could be read: one shared line instead of one per process
+                    result = OtherKey
                 End Try
             End If
             SyncLock _lock
@@ -214,9 +215,13 @@ Namespace SimpleFirewall
 
         ' ---------- queries for the UI ----------
 
+        ''' <summary>Traffic of programs that closed before their name could be read.</summary>
+        Public Const OtherKey As String = "Other"
+
         Public Shared Function DisplayName(key As String) As String
             If key Is Nothing Then Return "All apps"
-            If key = "System" OrElse key.StartsWith("PID ") Then Return key
+            If key = OtherKey OrElse key.StartsWith("PID ") Then Return Tr("Other (programs that closed quickly)")
+            If key = "System" Then Return key
             Dim n As String = Path.GetFileName(key)
             Return If(String.IsNullOrEmpty(n), key, n)
         End Function
@@ -311,13 +316,22 @@ Namespace SimpleFirewall
                 If data Is Nothing OrElse data.Apps Is Nothing Then Return
                 Dim oldest As String = DateTime.Now.AddDays(-40).ToString("yyyyMMdd", CultureInfo.InvariantCulture)
                 For Each kv In data.Apps
-                    Dim u As New AppUsage()
+                    ' older versions kept one line per ended process ("PID 1234"): fold them into one
+                    Dim key As String = If(kv.Key.StartsWith("PID ", StringComparison.Ordinal), OtherKey, kv.Key)
+                    Dim u As AppUsage = Nothing
+                    If Not _apps.TryGetValue(key, u) Then u = New AppUsage()
                     For Each dayEntry In kv.Value
                         If String.CompareOrdinal(dayEntry.Key, oldest) >= 0 AndAlso dayEntry.Value IsNot Nothing AndAlso dayEntry.Value.Length >= 2 Then
-                            u.Daily(dayEntry.Key) = dayEntry.Value
+                            Dim cur As Long() = Nothing
+                            If u.Daily.TryGetValue(dayEntry.Key, cur) Then
+                                u.Daily(dayEntry.Key) = {cur(0) + dayEntry.Value(0), cur(1) + dayEntry.Value(1)}
+                            Else
+                                u.Daily(dayEntry.Key) = {dayEntry.Value(0), dayEntry.Value(1)}
+                            End If
                         End If
                     Next
-                    If u.Daily.Count > 0 Then _apps(kv.Key) = u
+                    If u.Daily.Count > 0 Then _apps(key) = u
+                    If key <> kv.Key Then _dirty = True          ' rewrite once, smaller
                 Next
             Catch
             End Try
