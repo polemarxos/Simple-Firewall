@@ -21,7 +21,7 @@
     <!-- ETW kernel network tracing, used for the per-app data usage graphs -->
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.*" GeneratePathProperty="true" />
     <!-- ServiceBase, for the lockdown guard service -->
-    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.*" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.*" />
   </ItemGroup>
 
   <!--
